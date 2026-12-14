@@ -60,15 +60,28 @@ export class ImapFlowMailSource implements MailSource {
     try {
       const lock = await client.getMailboxLock('INBOX');
       try {
-        const range = sinceUid > 0 ? `${sinceUid + 1}:*` : '1:*';
+        // Se buscan primero los UID existentes: un FETCH con rango que empieza
+        // en un UID inexistente (cursor al día) es rechazado por algunos
+        // servidores (p. ej. DreamHost: "Invalid messageset").
+        const found = await client.search({ uid: `${sinceUid + 1}:*` }, { uid: true });
+        const uids = (Array.isArray(found) ? found : []).map(Number).sort((a, b) => a - b);
+        if (uids.length === 0) {
+          return [];
+        }
+
+        const selected = limit ? uids.slice(0, limit) : uids;
         const messages: ParsedInboundEmail[] = [];
 
-        for await (const message of client.fetch(range, {
-          uid: true,
-          envelope: true,
-          internalDate: true,
-          source: true,
-        })) {
+        for await (const message of client.fetch(
+          selected,
+          {
+            uid: true,
+            envelope: true,
+            internalDate: true,
+            source: true,
+          },
+          { uid: true },
+        )) {
           if (!message.source) continue;
           const parsed = await parseRawEmail(
             Buffer.from(message.source),
@@ -76,9 +89,6 @@ export class ImapFlowMailSource implements MailSource {
             message.internalDate ? new Date(message.internalDate) : null,
           );
           messages.push(parsed);
-          if (limit && messages.length >= limit) {
-            break;
-          }
         }
 
         messages.sort((a, b) => a.uid - b.uid);
