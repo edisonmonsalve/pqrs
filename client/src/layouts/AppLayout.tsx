@@ -83,6 +83,9 @@ export function AppLayout() {
 
   return (
     <Layout style={{ minHeight: '100vh', background: 'transparent' }}>
+      <a className="skip-link" href="#contenido">
+        Saltar al contenido
+      </a>
       <div className="float-nav-wrap">
         <header className="float-nav">
           <Link to="/casos" className="float-nav__brand" aria-label="Discol PQR — ir a la bandeja">
@@ -117,7 +120,7 @@ export function AppLayout() {
               >
                 <Avatar
                   size={38}
-                  style={{ backgroundColor: '#A3E635', color: '#0B1220', fontWeight: 700 }}
+                  style={{ backgroundColor: '#0F766E', color: '#FFFFFF', fontWeight: 700 }}
                 >
                   {initials(user?.fullName)}
                 </Avatar>
@@ -129,7 +132,7 @@ export function AppLayout() {
         </header>
       </div>
 
-      <Content>
+      <Content id="contenido" tabIndex={-1}>
         <div className="app-content app-content--float">
           <Outlet />
         </div>

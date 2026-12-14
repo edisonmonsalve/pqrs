@@ -99,12 +99,15 @@ export function UsersPage() {
 
   return (
     <div>
-      <Typography.Title level={2} className="page-title">
-        Usuarios
-      </Typography.Title>
-      <Typography.Paragraph className="page-subtitle">
-        Administra las cuentas del equipo y los roles que definen sus permisos.
-      </Typography.Paragraph>
+      <div className="page-head">
+        <span className="page-eyebrow">Administración</span>
+        <Typography.Title level={2} className="page-title">
+          Usuarios
+        </Typography.Title>
+        <Typography.Paragraph className="page-subtitle">
+          Administra las cuentas del equipo y los roles que definen sus permisos.
+        </Typography.Paragraph>
+      </div>
 
       <Card>
         <div className="users-toolbar">

@@ -110,6 +110,7 @@ export function LoginPage() {
             >
               <Input
                 size="large"
+                autoFocus
                 prefix={<MailOutlined style={{ color: '#94A3B8' }} />}
                 placeholder="nombre@discol.com"
                 autoComplete="email"

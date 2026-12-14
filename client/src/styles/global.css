@@ -1164,3 +1164,423 @@ body {
   background: #0d1626;
   border: 1px solid rgba(132, 204, 22, 0.22);
 }
+
+/* --------------------------------------- Aqua Ink propio (v4) + UX ----- */
+
+:root {
+  --pqr-bg: #062026;
+  --pqr-surface: #0c2b33;
+  --pqr-border: rgba(94, 234, 212, 0.16);
+  --pqr-table-head: #0c2b33;
+  --pqr-text: #d7e6e2;
+  --pqr-text-strong: #f0fdf9;
+  --pqr-text-secondary: #8fb3ad;
+  --pqr-primary: #2dd4bf;
+  --pqr-primary-dark: #04222b;
+  --pqr-navy: #04222b;
+  --pqr-navy-soft: #0c2b33;
+  --pqr-ring: rgba(45, 212, 191, 0.45);
+}
+
+body {
+  background:
+    radial-gradient(680px 380px at 94% -8%, rgba(45, 212, 191, 0.07), transparent 65%),
+    radial-gradient(560px 380px at -8% 108%, rgba(56, 189, 248, 0.05), transparent 65%),
+    radial-gradient(circle, rgba(94, 234, 212, 0.05) 1px, transparent 1.5px) 0 0 / 26px 26px,
+    var(--pqr-bg);
+}
+
+.page-title::after {
+  background: #14b8a6;
+}
+
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -60px;
+  z-index: 100;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #ffffff;
+  font-weight: 700;
+  text-decoration: none;
+  transition: top 0.18s ease;
+}
+
+.skip-link:focus-visible {
+  top: 12px;
+}
+
+.login-brand {
+  background:
+    radial-gradient(circle at 85% 12%, rgba(45, 212, 191, 0.18), transparent 42%),
+    linear-gradient(160deg, #04222b 0%, #0c2b33 100%);
+}
+
+.login-brand__list li::before {
+  background: #2dd4bf;
+}
+
+.float-nav {
+  background: rgba(6, 32, 38, 0.9);
+  border-color: rgba(94, 234, 212, 0.18);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.float-nav__logo {
+  background: #0f766e;
+  box-shadow: none;
+  border-radius: 50% 50% 50% 6px;
+}
+
+.float-nav__brand-text span {
+  color: #2dd4bf;
+}
+
+.float-nav__link:hover {
+  background: rgba(45, 212, 191, 0.12);
+  color: #99f6e4;
+}
+
+.float-nav__link--active {
+  background: #0f766e;
+  color: #ffffff !important;
+  box-shadow: none;
+}
+
+.stat-card {
+  background: #0c2b33 !important;
+}
+
+.stat-card::before {
+  background: rgba(45, 212, 191, 0.5);
+}
+
+.stat-tile-button {
+  width: 100%;
+  height: auto !important;
+  padding: 0 !important;
+  text-align: left;
+}
+
+.stat-tile-button .ant-statistic-title {
+  color: var(--pqr-text-secondary);
+  font-weight: 600;
+}
+
+.cases-filters {
+  background: #0c2b33;
+}
+
+.active-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.case-card {
+  background: #0c2b33;
+}
+
+.case-card:hover {
+  border-color: rgba(45, 212, 191, 0.4);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+}
+
+.case-card--ok .case-card__rail {
+  background: #14b8a6;
+}
+
+.case-card__radicado {
+  color: #2dd4bf;
+}
+
+.case-card__chip {
+  background: rgba(45, 212, 191, 0.12);
+  color: #99f6e4;
+}
+
+.case-card__progress-bar {
+  background: #14b8a6;
+}
+
+.case-card__subject-btn {
+  padding: 0 !important;
+  height: auto !important;
+  color: var(--pqr-text-strong) !important;
+  font-family: 'Archivo', 'Inter', sans-serif;
+  font-size: 17px;
+  font-weight: 650;
+  text-align: left;
+}
+
+.case-card__subject-btn:hover {
+  color: #2dd4bf !important;
+}
+
+.cases-pager {
+  background: #0c2b33;
+}
+
+.case-skeleton {
+  padding: 20px 22px;
+  margin-bottom: 14px;
+  border: 1px solid var(--pqr-border);
+  border-radius: 18px;
+  background: #0c2b33;
+}
+
+.empty-state {
+  padding: 44px 20px;
+  border: 1px dashed rgba(94, 234, 212, 0.3);
+  border-radius: 18px;
+  background: #0c2b33;
+  text-align: center;
+}
+
+.empty-state__icon {
+  font-size: 40px;
+  color: #2dd4bf;
+}
+
+.case-hero {
+  background: #0c2b33;
+  border-bottom: 1px solid rgba(45, 212, 191, 0.25);
+}
+
+.thread-item--inbound::after {
+  background: #38bdf8;
+}
+
+.thread-item--outbound::after {
+  background: #2dd4bf;
+}
+
+.email-viewer__band {
+  background: #0c2b33;
+  border-color: rgba(45, 212, 191, 0.22);
+}
+
+/* Tiles KPI de la bandeja (botones semánticos) */
+
+.kpi-tile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 18px;
+  border: 1px solid rgba(94, 234, 212, 0.16);
+  border-radius: 18px;
+  background: #0c2b33;
+  color: var(--pqr-text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition:
+    transform 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.kpi-tile:hover {
+  transform: translateY(-2px);
+  border-color: rgba(45, 212, 191, 0.45);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
+}
+
+.kpi-tile.is-active {
+  border-color: rgba(45, 212, 191, 0.7);
+  box-shadow:
+    0 0 0 1px rgba(45, 212, 191, 0.45),
+    0 10px 24px rgba(0, 0, 0, 0.3);
+}
+
+.kpi-tile__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  font-size: 22px;
+  flex: 0 0 auto;
+}
+
+.kpi-tile__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.kpi-tile__value {
+  font-family: 'Archivo', 'Inter', sans-serif;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--pqr-text-strong);
+}
+
+.kpi-tile__label {
+  font-weight: 650;
+  color: var(--pqr-text);
+}
+
+.kpi-tile__hint {
+  font-size: 13px;
+  color: var(--pqr-text-secondary);
+}
+
+.kpi-tile--aqua .kpi-tile__icon {
+  background: rgba(45, 212, 191, 0.14);
+  color: #5eead4;
+}
+
+.kpi-tile--cyan .kpi-tile__icon {
+  background: rgba(45, 212, 191, 0.14);
+  color: #5eead4;
+}
+
+.kpi-tile--amber .kpi-tile__icon {
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+}
+
+.kpi-tile--red .kpi-tile__icon {
+  background: rgba(248, 113, 113, 0.13);
+  color: #fca5a5;
+}
+
+/* ---------------------------------- Paleta única Aqua Ink (consolidación)
+   Un solo acento (aqua/petróleo). El rojo queda exclusivamente como color
+   semántico de vencido; arriesgar otros matices confunde más que ayuda. */
+
+:root {
+  --pqr-primary: #2dd4bf;
+  --pqr-ring: rgba(45, 212, 191, 0.4);
+}
+
+body {
+  background:
+    radial-gradient(760px 420px at 94% -8%, rgba(45, 212, 191, 0.06), transparent 65%),
+    radial-gradient(circle, rgba(94, 234, 212, 0.045) 1px, transparent 1.5px) 0 0 / 26px 26px,
+    var(--pqr-bg);
+}
+
+.thread-item--inbound::after {
+  background: #2dd4bf;
+}
+
+.thread-item--outbound::after {
+  background: #0f766e;
+}
+
+.case-card__progress-bar {
+  background: #14b8a6;
+}
+
+.case-card--ok .case-card__rail {
+  background: #14b8a6;
+}
+
+/* ----------------------------------- Espaciado y headlines (sistema) ---- */
+
+:root {
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-5: 40px;
+  --space-6: 48px;
+}
+
+.page-head {
+  margin-bottom: var(--space-3);
+}
+
+.page-eyebrow {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--pqr-primary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.page-title {
+  font-size: 34px !important;
+  line-height: 1.12;
+  margin-bottom: var(--space-1) !important;
+}
+
+.page-subtitle {
+  margin-bottom: 0 !important;
+}
+
+h5.ant-typography,
+.ant-drawer-title {
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.app-content--float {
+  padding: var(--space-3) var(--space-4) var(--space-6);
+}
+
+.stat-strip {
+  margin-bottom: var(--space-3);
+}
+
+.cases-filters {
+  padding: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.active-filters {
+  margin-bottom: var(--space-2);
+}
+
+.case-card {
+  margin-bottom: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+}
+
+.cases-pager {
+  margin-top: var(--space-3);
+  padding: var(--space-2);
+}
+
+.case-skeleton {
+  padding: var(--space-3);
+  margin-bottom: var(--space-2);
+  border: 1px solid var(--pqr-border);
+  border-radius: 18px;
+  background: #0c2b33;
+}
+
+.empty-state {
+  padding: var(--space-6) var(--space-3);
+  border: 1px dashed rgba(45, 212, 191, 0.3);
+  border-radius: 18px;
+  background: #0c2b33;
+  text-align: center;
+}
+
+.empty-state__icon {
+  font-size: 40px;
+  color: #2dd4bf;
+}
+
+@media (max-width: 900px) {
+  .app-content--float {
+    padding: var(--space-3) var(--space-2) var(--space-5);
+  }
+
+  .page-title {
+    font-size: 28px !important;
+  }
+}
