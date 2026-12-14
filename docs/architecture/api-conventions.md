@@ -1,0 +1,167 @@
+# Convenciones de API — Plataforma PQR Discol
+
+- **Base:** `/api/v1`
+- **Formato:** JSON UTF-8
+- **Autenticación:** `Authorization: Bearer <accessToken>`
+- **Fechas:** ISO 8601 en UTC (`2026-12-14T15:30:00.000Z`)
+- **Idioma:** mensajes de error y textos de interfaz en español
+
+## 1. Envoltorios
+
+Recurso individual o acción:
+
+```json
+{
+  "data": { "...": "..." }
+}
+```
+
+Listado paginado:
+
+```json
+{
+  "data": [],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "total": 42,
+    "totalPages": 3
+  }
+}
+```
+
+Error:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Los datos enviados no son válidos",
+    "details": [],
+    "requestId": "9f1c2d3e-..."
+  }
+}
+```
+
+`details` es opcional. `requestId` siempre está presente en errores y se devuelve también en la cabecera `X-Request-Id`. Si el cliente envía un `X-Request-Id` de hasta 100 caracteres, se respeta; si no, se genera un UUID.
+
+## 2. Códigos de error
+
+| Código                     | HTTP típico | Significado                                                      |
+| -------------------------- | ----------- | ---------------------------------------------------------------- |
+| `AUTH_REQUIRED`            | 401         | Falta token, es inválido, expiró o la sesión fue invalidada      |
+| `AUTH_INVALID_CREDENTIALS` | 401         | Correo o contraseña incorrectos                                  |
+| `AUTH_TOKEN_EXPIRED`       | 401         | Reservado para distinguir expiración; hoy se usa `AUTH_REQUIRED` |
+| `AUTH_FORBIDDEN`           | 403         | Usuario autenticado sin permiso u origen no permitido            |
+| `VALIDATION_ERROR`         | 400         | Cuerpo, consulta o parámetro inválido; JSON mal formado          |
+| `NOT_FOUND`                | 404         | Recurso inexistente o ruta desconocida                           |
+| `CONFLICT`                 | 409         | Regla de negocio o unicidad                                      |
+| `RATE_LIMITED`             | 429         | Límite de solicitudes excedido                                   |
+| `INTERNAL_ERROR`           | 500         | Error no controlado                                              |
+
+Las rutas de un módulo no implementado devuelven `NOT_FOUND` hasta que existan.
+
+## 3. Autenticación y sesión
+
+- `POST /api/v1/auth/login` recibe `{ "email": string, "password": string }`. Devuelve `accessToken` y `user` con `permissions`. Establece la cookie `pqr_refresh` (`httpOnly`, `SameSite=Lax`, `Path=/api/v1/auth`, `Secure` según entorno).
+- `POST /api/v1/auth/refresh` no recibe cuerpo; usa la cookie y rota el refresh token. Responde con el mismo formato que login. Si el token fue revocado, expirado o reutilizado responde `401 AUTH_REQUIRED` y el cliente debe volver al login.
+- `POST /api/v1/auth/logout` revoca el refresh si existe, limpia la cookie y responde `204`.
+- `GET /api/v1/auth/me` devuelve el usuario autenticado y sus permisos.
+- El access token vive 15 minutos por defecto y se mantiene en memoria del cliente. No se acepta en cookies ni en query string.
+- Login, refresco y cierre de sesión rechazan un `Origin` no incluido en `CORS_ORIGIN` cuando la cabecera está presente.
+
+## 4. Autorización
+
+- Cada ruta protegida declara un permiso de `@pqr/shared`. El servidor verifica el permiso contra el usuario recargado de la base y su `token_version`.
+- Cambiar el rol o desactivar a un usuario incrementa `token_version` e invalida sus access tokens vigentes.
+- Los errores de autorización no revelan si el recurso existe.
+
+## 5. Paginación, orden y búsqueda
+
+- Parámetros: `page` (entero ≥ 1, por defecto 1), `pageSize` (entero 1–100, por defecto 20) y `search` (texto, máximo 160 caracteres).
+- Los listados de casos usarán orden por urgencia y permitirán `sort` explícito; los listados administrativos usan el orden más reciente primero.
+- `totalPages` es al menos 1, incluso con `total = 0`.
+- La búsqueda escapa `%`, `_` y `\` antes de aplicar `LIKE`.
+
+## 6. Validación
+
+- Esquemas Zod viven en `@pqr/shared` cuando son contrato entre cliente y servidor.
+- Los parámetros de ruta UUID se validan antes de consultar la base.
+- Los cuerpos tienen límite de 1 MB; los adjuntos se manejarán por una ruta específica en V2.
+- Los mensajes de validación son comprensibles para el usuario final; los detalles técnicos de Zod se envían en `details`.
+
+## 7. Endpoints implementados en V0
+
+| Método | Ruta                   | Permiso       | Descripción                      |
+| ------ | ---------------------- | ------------- | -------------------------------- |
+| GET    | `/health/live`         | —             | Proceso vivo (sin base de datos) |
+| GET    | `/health/ready`        | —             | Proceso listo; verifica MariaDB  |
+| GET    | `/api/v1`              | —             | Identificación de la API         |
+| POST   | `/api/v1/auth/login`   | —             | Inicio de sesión                 |
+| POST   | `/api/v1/auth/refresh` | cookie        | Rotación de sesión               |
+| POST   | `/api/v1/auth/logout`  | cookie        | Cierre de sesión                 |
+| GET    | `/api/v1/auth/me`      | sesión        | Usuario y permisos               |
+| GET    | `/api/v1/users`        | `admin:users` | Listado paginado y búsqueda      |
+| POST   | `/api/v1/users`        | `admin:users` | Alta de usuario                  |
+| PATCH  | `/api/v1/users/:id`    | `admin:users` | Edición de nombre, rol o estado  |
+
+### Ejemplo de alta de usuario
+
+```http
+POST /api/v1/users
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "email": "auxiliar@discol.com",
+  "fullName": "Laura Gómez",
+  "role": "AUXILIAR",
+  "temporaryPassword": "una-clave-temporal-larga"
+}
+```
+
+Respuesta `201`:
+
+```json
+{
+  "data": {
+    "id": "uuid",
+    "email": "auxiliar@discol.com",
+    "fullName": "Laura Gómez",
+    "role": "AUXILIAR",
+    "active": true,
+    "lastLoginAt": null,
+    "createdAt": "2026-12-14T15:30:00.000Z",
+    "updatedAt": "2026-12-14T15:30:00.000Z"
+  }
+}
+```
+
+Reglas de edición aplicadas en el servicio:
+
+- Un administrador no puede desactivarse ni quitarse su propio rol.
+- No se puede dejar el sistema sin al menos un administrador activo.
+- Un correo duplicado devuelve `409 CONFLICT`.
+
+## 8. Límites de tasa
+
+- Global bajo `/api/v1`: 300 solicitudes cada 15 minutos por IP.
+- Login: 10 intentos fallidos cada 15 minutos por IP; los inicios exitosos no consumen cuota.
+- Las respuestas `429` usan el mismo envelope de error con `code: "RATE_LIMITED"`.
+- En producción detrás de proxy, configurar `TRUST_PROXY=true` solo si el proxy es confiable.
+
+## 9. Convenciones para módulos futuros
+
+- Recursos: sustantivos en plural y minúsculas (`/cases`, `/clients`, `/holidays`, `/templates`).
+- Acciones no CRUD como subrecurso: `POST /cases/:id/assign`, `/transition`, `/notes`, `/reopen`, `/responses`.
+- Cabecera `If-Match` o campo `version` en el cuerpo para concurrencia optimista en casos.
+- Cabecera `Idempotency-Key` obligatoria en envíos de respuesta y migraciones; se almacenará la clave y la respuesta asociada.
+- Los filtros de listado usan query string con nombres estables (`status`, `clientId`, `pqrTypeId`, `assigneeId`, `from`, `to`).
+- Las exportaciones devuelven un identificador de trabajo y se descargan por una ruta separada; no bloquean la petición HTTP.
+- Los endpoints de auditoría son de solo lectura y nunca devuelven secretos ni cuerpos completos de correo si el rol no lo permite.
+
+## 10. Versionado
+
+- Cambios incompatibles crean `/api/v2`; los cambios aditivos se hacen dentro de `v1`.
+- Un campo obsoleto se marca en documentación y se elimina tras una ventana de transición.
+- Todavía no existe un contrato OpenAPI generado; se añadirá cuando se estabilicen los endpoints de casos.

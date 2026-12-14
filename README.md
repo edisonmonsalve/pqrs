@@ -1,0 +1,203 @@
+# Plataforma PQR — Discol SAS
+
+Base de la plataforma para radicar, clasificar, asignar y responder PQR de Acuacar y Surtigas, con plazos en días hábiles, trazabilidad y control por roles.
+
+El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/`. La revisión de requisitos, hallazgos y decisiones pendientes está en [`docs/revision-ers-y-disenos.md`](docs/revision-ers-y-disenos.md).
+
+## Estado actual
+
+**V0 — Fundaciones.** La base técnica está montada y verificada con typecheck, lint, pruebas y build. La lógica de negocio de casos, correo e informes todavía no está implementada.
+
+| Área                                                     | Estado                                                                      |
+| -------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Monorepo npm (`shared`, `server`, `client`)              | Funcional                                                                   |
+| API Express 5 + TypeScript, logs, errores, health checks | Funcional                                                                   |
+| MariaDB 11.4: 22 tablas, migración inicial y semilla     | Migración generada; pendiente de ejecutar en un MariaDB real de este equipo |
+| Autenticación JWT corto + refresh rotativo en cookie     | Funcional y probado con dobles                                              |
+| RBAC y permisos compartidos                              | Funcional; matriz pendiente de validar con Discol                           |
+| Gestión de usuarios (RF-30/RF-31)                        | Funcional en API y pantalla React                                           |
+| Login y layout protegido                                 | Funcional                                                                   |
+| Bandeja, detalle, tablero e informes                     | Pantallas informativas; lógica en V1/V3                                     |
+| Ingesta IMAP, SMTP, adjuntos y alertas                   | Diseñados; no implementados                                                 |
+| Docker Compose, Dockerfiles y CI                         | Configurados; Docker no estaba instalado en el equipo de desarrollo         |
+
+> **Decisiones abiertas:** plazos exactos, festivos, fórmula de alertas, cierre/reapertura, identidad de correo, matriz de permisos y fórmulas de informes. Están listadas en la revisión y no se presentan como resueltas. La base V0 no depende de ellas, pero V1 sí.
+
+## Stack
+
+- Node.js 24, npm 11 y TypeScript 5.9.
+- **API:** Express 5, Zod 4, Drizzle ORM 0.45, mysql2, Pino, Argon2id, jose.
+- **Web:** React 19, Vite 8, Ant Design 6, TanStack Query 5, React Router 7.
+- **Base:** MariaDB 11.4 LTS (decisión del equipo; PostgreSQL fue solo una recomendación de la revisión).
+- **Pruebas:** Vitest.
+- **Infraestructura:** Docker Compose, Nginx, GitHub Actions y Dependabot.
+
+## Estructura
+
+```text
+.
+├── shared/                 # Contratos y reglas puras (@pqr/shared)
+│   └── src/
+│       ├── auth.ts         # Login y usuario autenticado
+│       ├── cases.ts        # Estados y transiciones
+│       ├── roles.ts        # Roles, permisos y matriz RBAC
+│       ├── users.ts        # Schemas de usuarios
+│       └── api.ts          # Envelopes y códigos de error
+├── server/                 # API Express (@pqr/server)
+│   ├── drizzle/            # Migraciones SQL versionadas
+│   └── src/
+│       ├── config/         # Validación de entorno
+│       ├── infra/          # Base, seguridad, HTTP y logs
+│       ├── modules/        # auth, users, audit, health
+│       ├── app.ts          # Composición de Express
+│       ├── container.ts    # Inyección de dependencias
+│       └── main.ts         # Arranque y apagado ordenado
+├── client/                 # SPA React (@pqr/client)
+│   └── src/
+│       ├── app/            # Tema, router, sesión y rutas protegidas
+│       ├── features/       # Componentes por dominio
+│       ├── layouts/        # Layout autenticado
+│       ├── pages/          # Login, usuarios, casos, tablero, informes
+│       └── shared/         # Cliente HTTP y utilidades
+├── docs/
+│   ├── adr/                # Decisiones de arquitectura
+│   └── architecture/       # Diseño, modelo de datos y convenciones de API
+├── docker-compose.yml
+└── .env.example
+```
+
+## Requisitos
+
+- Node.js `>=24 <27` y npm `>=11`.
+- Docker con Compose para el camino reproducible, o una instalación local de MariaDB 11.4.
+- En Windows, Git Bash o PowerShell; los comandos de ejemplo usan PowerShell cuando aplica.
+
+## Arranque local
+
+1. Copia el entorno y genera un secreto real:
+
+   ```powershell
+   Copy-Item .env.example .env
+   # Edita .env y cambia JWT_SECRET, MARIADB_PASSWORD y SEED_ADMIN_PASSWORD
+   ```
+
+   Puedes generar el secreto con `openssl rand -base64 48` o con
+   `node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"`.
+
+2. Instala las dependencias del monorepo:
+
+   ```powershell
+   npm install
+   ```
+
+   npm 11 puede pedir aprobación para scripts de instalación. El `package.json` raíz ya incluye `allowScripts` para `argon2` y `esbuild`; si tu versión de npm lo solicita, ejecuta `npm install-scripts approve argon2 esbuild`.
+
+3. Levanta MariaDB:
+
+   ```powershell
+   docker compose up -d db
+   ```
+
+   Si no tienes Docker, instala MariaDB 11.4, crea la base `pqr` y el usuario de `.env`, y ajusta `DATABASE_URL`.
+
+4. Aplica el esquema y crea el administrador inicial:
+
+   ```powershell
+   npm run db:migrate
+   npm run db:seed
+   ```
+
+5. Arranca API y web en modo desarrollo:
+
+   ```powershell
+   npm run dev
+   ```
+
+   - Web: <http://localhost:5173>
+   - API: <http://localhost:3000>
+   - Salud: <http://localhost:3000/health/ready>
+
+6. Inicia sesión con `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD`. La pantalla **Administración → Usuarios** permite crear cuentas y cambiar rol o estado.
+
+### Todo con Docker
+
+```powershell
+Copy-Item .env.example .env
+# Ajusta JWT_SECRET y contraseñas
+docker compose up --build
+```
+
+- Web y proxy: <http://localhost:8080>
+- API: <http://localhost:3000>
+- La API aplica migraciones al arrancar.
+- Para crear el administrador inicial: `docker compose exec api node dist/infra/db/seed.js`.
+
+El contenedor de la base conserva los datos en el volumen `db_data`.
+
+## Scripts
+
+| Comando                           | Qué hace                                        |
+| --------------------------------- | ----------------------------------------------- |
+| `npm run dev`                     | Levanta shared en watch, API y web              |
+| `npm run build`                   | Compila shared, API y SPA                       |
+| `npm run typecheck`               | Verifica tipos en los tres paquetes             |
+| `npm run lint` / `lint:fix`       | ESLint                                          |
+| `npm run format` / `format:check` | Prettier                                        |
+| `npm test`                        | Pruebas de shared y server                      |
+| `npm run db:generate`             | Genera una migración desde el esquema           |
+| `npm run db:migrate`              | Aplica migraciones                              |
+| `npm run db:seed`                 | Crea administrador inicial y configuración base |
+| `npm run db:studio`               | Abre Drizzle Studio                             |
+
+## API
+
+La convención completa está en [`docs/architecture/api-conventions.md`](docs/architecture/api-conventions.md). Resumen:
+
+- Base `/api/v1`; salud en `/health`.
+- Sesión: `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`.
+- Usuarios: `GET /users`, `POST /users`, `PATCH /users/:id` con permiso `admin:users`.
+- Access token de 15 minutos en memoria; refresh opaco en cookie `httpOnly` con rotación.
+- Errores con `code`, `message`, `requestId` y `details` opcional.
+
+## Decisiones de arquitectura
+
+| ADR                                                   | Decisión                                     |
+| ----------------------------------------------------- | -------------------------------------------- |
+| [ADR-001](docs/adr/0001-monolito-modular-monorepo.md) | Monolito modular en monorepo npm             |
+| [ADR-002](docs/adr/0002-mariadb.md)                   | MariaDB 11.4 LTS                             |
+| [ADR-003](docs/adr/0003-drizzle-migraciones.md)       | Drizzle ORM y migraciones SQL                |
+| [ADR-004](docs/adr/0004-autenticacion-jwt.md)         | JWT corto y refresh rotativo                 |
+| [ADR-005](docs/adr/0005-rbac.md)                      | RBAC con permisos compartidos                |
+| [ADR-006](docs/adr/0006-auditoria-outbox.md)          | Auditoría de solo inserción y outbox         |
+| [ADR-007](docs/adr/0007-ingesta-correo.md)            | Ingesta IMAP idempotente (propuesta)         |
+| [ADR-008](docs/adr/0008-frontend-antd-tokens.md)      | React + Ant Design con tokens de los diseños |
+
+## Seguridad
+
+- Contraseñas con Argon2id; nunca se registran en logs.
+- Refresh token hasheado en base y rotado en cada uso.
+- `token_version` invalida sesiones al cambiar rol o desactivar una cuenta.
+- Helmet, CORS restringido, límite global y límite específico de login.
+- Validación Zod y consultas parametrizadas.
+- Pendiente antes de producción: MFA o recuperación de contraseña según decisión, permisos de base separados para auditoría, CSP definitiva, respaldos probados y revisión de retención de datos.
+
+## Diseño visual
+
+Los tokens de los PNG están aplicados en `client/src/app/theme.ts` y `client/src/styles/global.css`: fondo `#F6F7F9`, superficie blanca, borde `#E2E8F0`, texto `#0F172A`, secundario `#475569`, primario `#0B5CAD`, tipografía Inter, radios de 8–12 px y estados de éxito/advertencia/peligro con contraste AA. La interfaz está en español y las fechas se muestran en `America/Bogota`.
+
+## Próximos pasos
+
+1. Cerrar con Discol y jurídico las decisiones de la sección 9 de la revisión.
+2. Implementar el módulo de términos y la máquina de estados con pruebas de calendario.
+3. Implementar ingesta IMAP y el flujo "por clasificar" con un corpus real anonimizado.
+4. Completar bandeja y detalle según los diseños y los hallazgos de la revisión.
+5. Añadir pruebas de integración contra MariaDB y E2E del flujo de login.
+6. Ejecutar `docker compose up --build` en un equipo con Docker y verificar la migración real.
+
+## Documentación
+
+- [Revisión de ERS y diseños](docs/revision-ers-y-disenos.md)
+- [Diseño del sistema](docs/architecture/system-design.md)
+- [Modelo de datos](docs/architecture/data-model.md)
+- [Convenciones de API](docs/architecture/api-conventions.md)
+- [Especificación de requisitos](<docs/Especificación%20de%20requisitos%20(ERS)%20Plataforma%20PQR%20—%20Discol%20SAS.md>)
