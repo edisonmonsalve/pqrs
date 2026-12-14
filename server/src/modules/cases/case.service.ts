@@ -1,0 +1,716 @@
+import { randomUUID } from 'node:crypto';
+import {
+  addBusinessDays,
+  canTransition,
+  CASE_STATUS_LABELS,
+  computeCaseRisk,
+  isClosedStatus,
+  toDateKey,
+  type AddCaseNoteInput,
+  type AlertRunDto,
+  type AssignCaseInput,
+  type AssignableUserDto,
+  type AuthUser,
+  type CaseDetailDto,
+  type CaseDto,
+  type CaseNoteDto,
+  type CaseResponseDto,
+  type CaseRisk,
+  type ClassifyCaseInput,
+  type ClientDto,
+  type CreateCaseInput,
+  type CreateCaseResponseInput,
+  type CreateClientInput,
+  type CreatePqrTypeInput,
+  type HolidaySet,
+  type ListCasesQuery,
+  type PqrTypeDto,
+  type TransitionCaseInput,
+} from '@pqr/shared';
+import type { Clock } from '../../infra/clock.js';
+import { isDuplicateEntryError } from '../../infra/db/errors.js';
+import { conflict, forbidden, notFound } from '../../infra/http/errors.js';
+import type { AuditContext, AuditWriter } from '../audit/audit.types.js';
+import type { CaseRecord, CaseRepository } from './case.types.js';
+
+/**
+ * Plazo provisional cuando no hay regla SLA para cliente/tipo.
+ * Pendiente de la tabla oficial de Discol/Jurídico (decisión 1, revisión ERS).
+ */
+const DEFAULT_BUSINESS_DAYS = 15;
+const DEFAULT_INTERNAL_GOAL_DAYS = 2;
+
+export interface CaseServiceDeps {
+  cases: CaseRepository;
+  audit: AuditWriter;
+  clock: Clock;
+}
+
+function toCaseDto(record: CaseRecord, risk: CaseRisk | null = null): CaseDto {
+  return {
+    id: record.id,
+    radicado: record.radicado,
+    clientId: record.clientId,
+    clientName: record.clientName,
+    pqrTypeId: record.pqrTypeId,
+    pqrTypeName: record.pqrTypeName,
+    status: record.status,
+    classificationStatus: record.classificationStatus,
+    origin: record.origin,
+    assigneeId: record.assigneeId,
+    assigneeName: record.assigneeName,
+    assigneeEmail: record.assigneeEmail,
+    subject: record.subject,
+    senderEmail: record.senderEmail,
+    senderName: record.senderName,
+    receivedAt: record.receivedAt.toISOString(),
+    deadlineAt: record.deadlineAt?.toISOString() ?? null,
+    internalGoalAt: record.internalGoalAt?.toISOString() ?? null,
+    closedAt: record.closedAt?.toISOString() ?? null,
+    reopenedAt: record.reopenedAt?.toISOString() ?? null,
+    risk,
+    version: record.version,
+    createdAt: record.createdAt.toISOString(),
+    updatedAt: record.updatedAt.toISOString(),
+  };
+}
+
+export function formatRadicado(format: string, code: string, year: number, seq: number): string {
+  const withSeq = format.replace(/\{seq:(\d+)\}/, (_match, digits: string) =>
+    String(seq).padStart(Number(digits), '0'),
+  );
+  const replaced = withSeq
+    .replace('{prefix}', code)
+    .replace('{year}', String(year))
+    .replace('{seq}', String(seq));
+
+  // Si el formato configurado no incluye secuencia, se agrega al final.
+  return replaced === format && !format.includes('{seq')
+    ? `${replaced}-${String(seq).padStart(6, '0')}`
+    : replaced;
+}
+
+export class CaseService {
+  private readonly cases: CaseRepository;
+  private readonly audit: AuditWriter;
+  private readonly clock: Clock;
+
+  constructor(deps: CaseServiceDeps) {
+    this.cases = deps.cases;
+    this.audit = deps.audit;
+    this.clock = deps.clock;
+  }
+
+  private async holidaysForYears(years: number[]): Promise<HolidaySet> {
+    if (years.length === 0) return new Set();
+    const from = Math.min(...years);
+    const to = Math.max(...years);
+    return new Set(await this.cases.listHolidayKeys(from, to));
+  }
+
+  private riskFor(record: CaseRecord, holidays: HolidaySet): CaseRisk | null {
+    return computeCaseRisk({
+      status: record.status,
+      receivedAt: record.receivedAt,
+      internalGoalAt: record.internalGoalAt,
+      deadlineAt: record.deadlineAt,
+      now: this.clock.now(),
+      holidays,
+    });
+  }
+
+  private async withRisks(records: CaseRecord[]): Promise<CaseDto[]> {
+    const years = records.flatMap((record) => [
+      record.receivedAt.getUTCFullYear(),
+      (record.internalGoalAt ?? record.receivedAt).getUTCFullYear(),
+      (record.deadlineAt ?? record.receivedAt).getUTCFullYear(),
+    ]);
+    const holidays = await this.holidaysForYears(years);
+    return records.map((record) => toCaseDto(record, this.riskFor(record, holidays)));
+  }
+
+  /** Plazos y radicado provisional para un caso (radicación o clasificación). */
+  private async computeTerms(
+    client: ClientDto,
+    pqrType: PqrTypeDto,
+    receivedAt: Date,
+  ): Promise<{ radicado: string; deadlineAt: Date; internalGoalAt: Date }> {
+    const year = receivedAt.getUTCFullYear();
+    const holidays = new Set(await this.cases.listHolidayKeys(year, year + 1));
+
+    const sla = await this.cases.findSlaRule(client.id, pqrType.id, toDateKey(receivedAt));
+    const businessDays = sla?.businessDays ?? DEFAULT_BUSINESS_DAYS;
+    const internalGoalDays =
+      sla?.internalGoalDays ??
+      (await this.cases.getSettingNumber('internal_goal_days')) ??
+      DEFAULT_INTERNAL_GOAL_DAYS;
+
+    const seq = await this.cases.nextRadicado(client.id, year);
+    return {
+      radicado: formatRadicado(client.radicadoFormat, client.code, year, seq),
+      deadlineAt: addBusinessDays(receivedAt, businessDays, holidays),
+      internalGoalAt: addBusinessDays(receivedAt, internalGoalDays, holidays),
+    };
+  }
+
+  async list(query: ListCasesQuery): Promise<{ items: CaseDto[]; total: number }> {
+    const result = await this.cases.list({
+      page: query.page,
+      pageSize: query.pageSize,
+      ...(query.search ? { search: query.search } : {}),
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.clientId ? { clientId: query.clientId } : {}),
+      ...(query.pqrTypeId ? { pqrTypeId: query.pqrTypeId } : {}),
+      ...(query.assigneeId ? { assigneeId: query.assigneeId } : {}),
+      ...(query.classificationStatus ? { classificationStatus: query.classificationStatus } : {}),
+      ...(query.risk ? { risk: query.risk } : {}),
+      ...(query.unassigned ? { unassigned: true } : {}),
+    });
+    return { items: await this.withRisks(result.items), total: result.total };
+  }
+
+  async detail(id: string): Promise<CaseDetailDto> {
+    const record = await this.cases.findById(id);
+    if (!record) {
+      throw notFound('Caso no encontrado');
+    }
+
+    const [events, notes, assignments, responses] = await Promise.all([
+      this.cases.listEvents(id),
+      this.cases.listNotes(id),
+      this.cases.listAssignments(id),
+      this.cases.listResponses(id),
+    ]);
+    const holidays = await this.holidaysForYears([
+      record.receivedAt.getUTCFullYear(),
+      (record.internalGoalAt ?? record.receivedAt).getUTCFullYear(),
+      (record.deadlineAt ?? record.receivedAt).getUTCFullYear(),
+    ]);
+
+    return {
+      ...toCaseDto(record, this.riskFor(record, holidays)),
+      events: events.map((event) => ({
+        id: event.id,
+        eventType: event.eventType,
+        actorUserId: event.actorUserId,
+        actorRole: event.actorRole,
+        occurredAt: event.occurredAt.toISOString(),
+        before: event.before ?? null,
+        after: event.after ?? null,
+        metadata: event.metadata ?? null,
+      })),
+      notes: notes.map((note) => ({
+        id: note.id,
+        authorId: note.authorId,
+        authorName: note.authorName,
+        body: note.body,
+        createdAt: note.createdAt.toISOString(),
+      })),
+      assignments: assignments.map((assignment) => ({
+        id: assignment.id,
+        assigneeId: assignment.assigneeId,
+        assigneeName: assignment.assigneeName,
+        assignedById: assignment.assignedById,
+        reason: assignment.reason,
+        assignedAt: assignment.assignedAt.toISOString(),
+        unassignedAt: assignment.unassignedAt?.toISOString() ?? null,
+      })),
+      responses: responses.map((response) => ({
+        id: response.id,
+        authorId: response.authorId,
+        authorName: response.authorName,
+        status: response.status,
+        subject: response.subject,
+        bodyText: response.bodyText,
+        recipients: response.recipients,
+        cc: response.cc,
+        sentAt: response.sentAt?.toISOString() ?? null,
+        createdAt: response.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async create(input: CreateCaseInput, actor: AuthUser, context: AuditContext): Promise<CaseDto> {
+    const client = await this.cases.findClientById(input.clientId);
+    if (!client || !client.active) {
+      throw notFound('Cliente no encontrado o inactivo');
+    }
+
+    const pqrType = await this.cases.findPqrTypeById(input.pqrTypeId);
+    if (!pqrType || !pqrType.active) {
+      throw notFound('Tipo de PQR no encontrado o inactivo');
+    }
+
+    const receivedAt = input.receivedAt ? new Date(input.receivedAt) : this.clock.now();
+    const { radicado, deadlineAt, internalGoalAt } = await this.computeTerms(
+      client,
+      pqrType,
+      receivedAt,
+    );
+
+    let created: CaseRecord;
+    try {
+      created = await this.cases.create({
+        id: randomUUID(),
+        radicado,
+        clientId: client.id,
+        pqrTypeId: pqrType.id,
+        subject: input.subject,
+        senderEmail: input.senderEmail,
+        senderName: input.senderName ?? null,
+        receivedAt,
+        deadlineAt,
+        internalGoalAt,
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        context,
+      });
+    } catch (error) {
+      if (isDuplicateEntryError(error)) {
+        throw conflict('El radicado generado ya existe; inténtalo de nuevo');
+      }
+      throw error;
+    }
+
+    if (input.description) {
+      await this.cases.addNote(created.id, actor.id, input.description);
+    }
+
+    await this.audit.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'CASE_CREATED',
+      entityType: 'case',
+      entityId: created.id,
+      after: {
+        radicado: created.radicado,
+        status: created.status,
+        clientId: created.clientId,
+        pqrTypeId: created.pqrTypeId,
+        deadlineAt: created.deadlineAt?.toISOString() ?? null,
+        internalGoalAt: created.internalGoalAt?.toISOString() ?? null,
+      },
+      ...context,
+    });
+
+    return toCaseDto(created);
+  }
+
+  async assign(
+    id: string,
+    input: AssignCaseInput,
+    actor: AuthUser,
+    context: AuditContext,
+  ): Promise<CaseDto> {
+    const current = await this.cases.findById(id);
+    if (!current) {
+      throw notFound('Caso no encontrado');
+    }
+
+    if (isClosedStatus(current.status)) {
+      throw conflict('Un caso cerrado no puede asignarse; reábrelo primero');
+    }
+
+    const assignee = await this.cases.findActiveUser(input.assigneeId);
+    if (!assignee) {
+      throw notFound('Usuario asignado no encontrado o inactivo');
+    }
+
+    const nextStatus = current.status === 'RADICADA' ? 'ASIGNADA' : current.status;
+    const updated = await this.cases.assign({
+      caseId: current.id,
+      assigneeId: assignee.id,
+      assignedById: actor.id,
+      actorRole: actor.role,
+      reason: input.reason ?? null,
+      nextStatus,
+      previousAssigneeId: current.assigneeId,
+      at: this.clock.now(),
+      context,
+    });
+
+    await this.audit.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'CASE_ASSIGNED',
+      entityType: 'case',
+      entityId: updated.id,
+      before: { assigneeId: current.assigneeId, status: current.status },
+      after: { assigneeId: assignee.id, status: updated.status },
+      ...context,
+    });
+
+    return toCaseDto(updated);
+  }
+
+  async transition(
+    id: string,
+    input: TransitionCaseInput,
+    actor: AuthUser,
+    context: AuditContext,
+  ): Promise<CaseDto> {
+    const current = await this.cases.findById(id);
+    if (!current) {
+      throw notFound('Caso no encontrado');
+    }
+
+    if (!canTransition(current.status, input.toStatus)) {
+      throw conflict(
+        `No es posible pasar de ${CASE_STATUS_LABELS[current.status]} a ${CASE_STATUS_LABELS[input.toStatus]}`,
+      );
+    }
+
+    if (input.toStatus === 'REABIERTA' && !actor.permissions.includes('cases:reopen')) {
+      throw forbidden('No tienes permiso para reabrir casos');
+    }
+
+    if (input.toStatus === 'RESPONDIDA') {
+      const sentResponses = await this.cases.countSentResponses(current.id);
+      if (sentResponses === 0) {
+        throw conflict('Registra una respuesta antes de pasar el caso a Respondida');
+      }
+    }
+
+    const at = this.clock.now();
+    const updated = await this.cases.transition({
+      caseId: current.id,
+      toStatus: input.toStatus,
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      note: input.note ?? null,
+      ...(input.toStatus === 'CERRADA' ? { closedAt: at } : {}),
+      ...(input.toStatus === 'REABIERTA' ? { reopenedAt: at } : {}),
+      at,
+      context,
+    });
+
+    await this.audit.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'CASE_TRANSITIONED',
+      entityType: 'case',
+      entityId: updated.id,
+      before: { status: current.status },
+      after: { status: updated.status },
+      ...context,
+    });
+
+    return toCaseDto(updated);
+  }
+
+  async addNote(
+    id: string,
+    input: AddCaseNoteInput,
+    actor: AuthUser,
+    context: AuditContext,
+  ): Promise<CaseNoteDto> {
+    const current = await this.cases.findById(id);
+    if (!current) {
+      throw notFound('Caso no encontrado');
+    }
+
+    if (current.status === 'CERRADA') {
+      throw conflict('Reabre el caso antes de agregar notas');
+    }
+
+    const note = await this.cases.addNote(current.id, actor.id, input.body, {
+      actorRole: actor.role,
+      at: this.clock.now(),
+      context,
+    });
+
+    await this.audit.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'CASE_NOTE_ADDED',
+      entityType: 'case',
+      entityId: current.id,
+      after: { noteId: note.id },
+      ...context,
+    });
+
+    return {
+      id: note.id,
+      authorId: note.authorId,
+      authorName: note.authorName,
+      body: note.body,
+      createdAt: note.createdAt.toISOString(),
+    };
+  }
+
+  /**
+   * Registra una respuesta sin envío SMTP (provisional): queda SENT con
+   * sentAt = ahora y habilita la transición a RESPONDIDA. En V2 este método
+   * será reemplazado por el envío real con hilo.
+   */
+  async registerResponse(
+    id: string,
+    input: CreateCaseResponseInput,
+    actor: AuthUser,
+    context: AuditContext,
+  ): Promise<CaseResponseDto> {
+    const current = await this.cases.findById(id);
+    if (!current) {
+      throw notFound('Caso no encontrado');
+    }
+
+    if (current.status === 'CERRADA') {
+      throw conflict('Reabre el caso antes de registrar una respuesta');
+    }
+
+    const response = await this.cases.createResponse({
+      id: randomUUID(),
+      caseId: current.id,
+      authorId: actor.id,
+      actorRole: actor.role,
+      subject: input.subject,
+      bodyText: input.bodyText,
+      recipients: input.recipients,
+      cc: input.cc ?? [],
+      at: this.clock.now(),
+      context,
+    });
+
+    await this.audit.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'RESPONSE_REGISTERED',
+      entityType: 'case',
+      entityId: current.id,
+      after: { responseId: response.id, subject: response.subject },
+      ...context,
+    });
+
+    return {
+      id: response.id,
+      authorId: response.authorId,
+      authorName: response.authorName,
+      status: response.status,
+      subject: response.subject,
+      bodyText: response.bodyText,
+      recipients: response.recipients,
+      cc: response.cc,
+      sentAt: response.sentAt?.toISOString() ?? null,
+      createdAt: response.createdAt.toISOString(),
+    };
+  }
+
+  /** Clasifica un caso pendiente (origen correo): asigna cliente/tipo, radicado y plazos. */
+  async classify(
+    id: string,
+    input: ClassifyCaseInput,
+    actor: AuthUser,
+    context: AuditContext,
+  ): Promise<CaseDto> {
+    const current = await this.cases.findById(id);
+    if (!current) {
+      throw notFound('Caso no encontrado');
+    }
+
+    if (current.classificationStatus !== 'PENDING') {
+      throw conflict('El caso ya está clasificado');
+    }
+
+    const client = await this.cases.findClientById(input.clientId);
+    if (!client || !client.active) {
+      throw notFound('Cliente no encontrado o inactivo');
+    }
+
+    const pqrType = await this.cases.findPqrTypeById(input.pqrTypeId);
+    if (!pqrType || !pqrType.active) {
+      throw notFound('Tipo de PQR no encontrado o inactivo');
+    }
+
+    const { radicado, deadlineAt, internalGoalAt } = await this.computeTerms(
+      client,
+      pqrType,
+      current.receivedAt,
+    );
+
+    let updated: CaseRecord;
+    try {
+      updated = await this.cases.classify({
+        caseId: current.id,
+        clientId: client.id,
+        pqrTypeId: pqrType.id,
+        radicado,
+        deadlineAt,
+        internalGoalAt,
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        at: this.clock.now(),
+        context,
+      });
+    } catch (error) {
+      if (isDuplicateEntryError(error)) {
+        throw conflict('El radicado generado ya existe; inténtalo de nuevo');
+      }
+      throw error;
+    }
+
+    await this.audit.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'CASE_CLASSIFIED',
+      entityType: 'case',
+      entityId: updated.id,
+      before: { classificationStatus: current.classificationStatus },
+      after: {
+        clientId: client.id,
+        pqrTypeId: pqrType.id,
+        radicado: updated.radicado,
+        classificationStatus: updated.classificationStatus,
+      },
+      ...context,
+    });
+
+    return toCaseDto(updated, null);
+  }
+
+  /**
+   * Genera alertas (70/100/vencido) para casos abiertos con riesgo actual y
+   * notificaciones internas al responsable. Deduplicado por clave única:
+   * ejecutar de nuevo no crea duplicados. Pensado para correrse por
+   * endpoint manual (Coordinador) o por un trabajo programado externo.
+   */
+  async generateAlerts(actor: AuthUser, context: AuditContext): Promise<AlertRunDto> {
+    const openCases = await this.cases.listOpenCases();
+    const years = openCases.flatMap((record) => [
+      record.receivedAt.getUTCFullYear(),
+      (record.internalGoalAt ?? record.receivedAt).getUTCFullYear(),
+      (record.deadlineAt ?? record.receivedAt).getUTCFullYear(),
+    ]);
+    const holidays = await this.holidaysForYears(years);
+
+    const thresholdByRisk: Record<CaseRisk, '70' | '100' | 'OVERDUE'> = {
+      AT_RISK: '70',
+      GOAL_BREACHED: '100',
+      OVERDUE: 'OVERDUE',
+    };
+
+    let created = 0;
+    let skipped = 0;
+
+    for (const record of openCases) {
+      const risk = this.riskFor(record, holidays);
+      if (!risk) {
+        skipped += 1;
+        continue;
+      }
+
+      const threshold = thresholdByRisk[risk];
+      const inserted = await this.cases.createAlertIfAbsent({
+        id: randomUUID(),
+        caseId: record.id,
+        threshold,
+        dedupeKey: `case:${record.id}:${threshold}`,
+        notificationUserId: record.assigneeId,
+        notificationTitle: `Caso ${record.radicado ?? record.id} ${risk === 'OVERDUE' ? ' vencido' : risk === 'GOAL_BREACHED' ? ' con meta interna vencida' : ' en riesgo'}`,
+        notificationBody: `${record.subject} · Vence: ${record.deadlineAt?.toISOString() ?? 'sin plazo'}`,
+      });
+
+      if (inserted) created += 1;
+      else skipped += 1;
+    }
+
+    await this.audit.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'ALERTS_GENERATED',
+      entityType: 'case',
+      after: { scanned: openCases.length, created, skipped },
+      ...context,
+    });
+
+    return { scanned: openCases.length, created, skipped };
+  }
+
+  async listAssignableUsers(): Promise<AssignableUserDto[]> {
+    const users = await this.cases.listAssignableUsers();
+    return users.map((user) => ({ ...user }));
+  }
+
+  async listClients(): Promise<ClientDto[]> {
+    return this.cases.listClients();
+  }
+
+  async createClient(
+    input: CreateClientInput,
+    actor: AuthUser,
+    context: AuditContext,
+  ): Promise<ClientDto> {
+    const existing = await this.cases.findClientByCode(input.code);
+    if (existing) {
+      throw conflict('Ya existe un cliente con ese código');
+    }
+
+    let created: ClientDto;
+    try {
+      created = await this.cases.createClient({
+        id: randomUUID(),
+        name: input.name,
+        code: input.code,
+        radicadoFormat: input.radicadoFormat ?? '{prefix}-{year}-{seq:6}',
+      });
+    } catch (error) {
+      if (isDuplicateEntryError(error)) {
+        throw conflict('Ya existe un cliente con ese código');
+      }
+      throw error;
+    }
+
+    await this.audit.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'CLIENT_CREATED',
+      entityType: 'client',
+      entityId: created.id,
+      after: created,
+      ...context,
+    });
+
+    return created;
+  }
+
+  async listPqrTypes(): Promise<PqrTypeDto[]> {
+    return this.cases.listPqrTypes();
+  }
+
+  async createPqrType(
+    input: CreatePqrTypeInput,
+    actor: AuthUser,
+    context: AuditContext,
+  ): Promise<PqrTypeDto> {
+    const existing = await this.cases.findPqrTypeByCode(input.code);
+    if (existing) {
+      throw conflict('Ya existe un tipo de PQR con ese código');
+    }
+
+    let created: PqrTypeDto;
+    try {
+      created = await this.cases.createPqrType({
+        id: randomUUID(),
+        code: input.code,
+        name: input.name,
+        description: input.description ?? null,
+      });
+    } catch (error) {
+      if (isDuplicateEntryError(error)) {
+        throw conflict('Ya existe un tipo de PQR con ese código');
+      }
+      throw error;
+    }
+
+    await this.audit.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'PQR_TYPE_CREATED',
+      entityType: 'pqr_type',
+      entityId: created.id,
+      after: created,
+      ...context,
+    });
+
+    return created;
+  }
+}

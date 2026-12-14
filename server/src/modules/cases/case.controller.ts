@@ -1,0 +1,203 @@
+import { Router, type RequestHandler } from 'express';
+import {
+  addCaseNoteSchema,
+  assignCaseSchema,
+  classifyCaseSchema,
+  createCaseResponseSchema,
+  createCaseSchema,
+  createClientSchema,
+  createPqrTypeSchema,
+  listCasesQuerySchema,
+  transitionCaseSchema,
+  type Permission,
+} from '@pqr/shared';
+import { z } from 'zod';
+import { asyncHandler } from '../../infra/http/async-handler.js';
+import { unauthorized } from '../../infra/http/errors.js';
+import { validateBody } from '../../infra/http/validate.js';
+import { buildAuditContext } from '../audit/audit.http.js';
+import type { CaseService } from './case.service.js';
+
+export interface CaseRouterDeps {
+  caseService: CaseService;
+  requireAuth: RequestHandler;
+  requirePermission: (permission: Permission) => RequestHandler;
+}
+
+const idSchema = z.string().uuid();
+
+export function createCaseRouter(deps: CaseRouterDeps): Router {
+  const router = Router();
+  const service = deps.caseService;
+
+  router.use(deps.requireAuth);
+
+  // Datos de referencia para formularios y asignación (antes de /:id).
+  router.get(
+    '/assignable-users',
+    deps.requirePermission('cases:assign'),
+    asyncHandler(async (_req, res) => {
+      const users = await service.listAssignableUsers();
+      res.json({ data: users });
+    }),
+  );
+
+  router.get(
+    '/clients',
+    deps.requirePermission('cases:read'),
+    asyncHandler(async (_req, res) => {
+      res.json({ data: await service.listClients() });
+    }),
+  );
+
+  router.post(
+    '/clients',
+    deps.requirePermission('admin:clients'),
+    validateBody(createClientSchema),
+    asyncHandler(async (req, res) => {
+      const actor = req.auth?.user;
+      if (!actor) throw unauthorized();
+      const client = await service.createClient(req.body, actor, buildAuditContext(req));
+      res.status(201).json({ data: client });
+    }),
+  );
+
+  router.get(
+    '/pqr-types',
+    deps.requirePermission('cases:read'),
+    asyncHandler(async (_req, res) => {
+      res.json({ data: await service.listPqrTypes() });
+    }),
+  );
+
+  router.post(
+    '/pqr-types',
+    deps.requirePermission('admin:types'),
+    validateBody(createPqrTypeSchema),
+    asyncHandler(async (req, res) => {
+      const actor = req.auth?.user;
+      if (!actor) throw unauthorized();
+      const pqrType = await service.createPqrType(req.body, actor, buildAuditContext(req));
+      res.status(201).json({ data: pqrType });
+    }),
+  );
+
+  router.get(
+    '/',
+    deps.requirePermission('cases:read'),
+    asyncHandler(async (req, res) => {
+      const query = listCasesQuerySchema.parse(req.query);
+      const result = await service.list(query);
+      const totalPages = Math.max(1, Math.ceil(result.total / query.pageSize));
+
+      res.json({
+        data: result.items,
+        meta: {
+          page: query.page,
+          pageSize: query.pageSize,
+          total: result.total,
+          totalPages,
+        },
+      });
+    }),
+  );
+
+  router.post(
+    '/',
+    deps.requirePermission('cases:create'),
+    validateBody(createCaseSchema),
+    asyncHandler(async (req, res) => {
+      const actor = req.auth?.user;
+      if (!actor) throw unauthorized();
+      const created = await service.create(req.body, actor, buildAuditContext(req));
+      res.status(201).json({ data: created });
+    }),
+  );
+
+  router.get(
+    '/:id',
+    deps.requirePermission('cases:read'),
+    asyncHandler(async (req, res) => {
+      const id = idSchema.parse(req.params.id);
+      res.json({ data: await service.detail(id) });
+    }),
+  );
+
+  router.post(
+    '/:id/assign',
+    deps.requirePermission('cases:assign'),
+    validateBody(assignCaseSchema),
+    asyncHandler(async (req, res) => {
+      const actor = req.auth?.user;
+      if (!actor) throw unauthorized();
+      const id = idSchema.parse(req.params.id);
+      const updated = await service.assign(id, req.body, actor, buildAuditContext(req));
+      res.json({ data: updated });
+    }),
+  );
+
+  router.post(
+    '/:id/notes',
+    deps.requirePermission('cases:note'),
+    validateBody(addCaseNoteSchema),
+    asyncHandler(async (req, res) => {
+      const actor = req.auth?.user;
+      if (!actor) throw unauthorized();
+      const id = idSchema.parse(req.params.id);
+      const note = await service.addNote(id, req.body, actor, buildAuditContext(req));
+      res.status(201).json({ data: note });
+    }),
+  );
+
+  router.post(
+    '/:id/responses',
+    deps.requirePermission('cases:reply'),
+    validateBody(createCaseResponseSchema),
+    asyncHandler(async (req, res) => {
+      const actor = req.auth?.user;
+      if (!actor) throw unauthorized();
+      const id = idSchema.parse(req.params.id);
+      const response = await service.registerResponse(id, req.body, actor, buildAuditContext(req));
+      res.status(201).json({ data: response });
+    }),
+  );
+
+  router.post(
+    '/:id/classify',
+    deps.requirePermission('cases:create'),
+    validateBody(classifyCaseSchema),
+    asyncHandler(async (req, res) => {
+      const actor = req.auth?.user;
+      if (!actor) throw unauthorized();
+      const id = idSchema.parse(req.params.id);
+      const updated = await service.classify(id, req.body, actor, buildAuditContext(req));
+      res.json({ data: updated });
+    }),
+  );
+
+  router.post(
+    '/alerts/run',
+    deps.requirePermission('cases:assign'),
+    asyncHandler(async (req, res) => {
+      const actor = req.auth?.user;
+      if (!actor) throw unauthorized();
+      const result = await service.generateAlerts(actor, buildAuditContext(req));
+      res.json({ data: result });
+    }),
+  );
+
+  router.post(
+    '/:id/transition',
+    deps.requirePermission('cases:transition'),
+    validateBody(transitionCaseSchema),
+    asyncHandler(async (req, res) => {
+      const actor = req.auth?.user;
+      if (!actor) throw unauthorized();
+      const id = idSchema.parse(req.params.id);
+      const updated = await service.transition(id, req.body, actor, buildAuditContext(req));
+      res.json({ data: updated });
+    }),
+  );
+
+  return router;
+}

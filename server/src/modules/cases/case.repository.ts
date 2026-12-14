@@ -1,0 +1,775 @@
+import { randomUUID } from 'node:crypto';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  like,
+  lt,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/mysql-core';
+import type { Database } from '../../infra/db/client.js';
+import {
+  alerts,
+  caseAssignments,
+  caseEvents,
+  caseNotes,
+  caseResponses,
+  cases,
+  clients,
+  holidays,
+  notifications,
+  pqrTypes,
+  radicadoSequences,
+  settings,
+  slaRules,
+  users,
+} from '../../infra/db/schema.js';
+import type {
+  AddNoteEventData,
+  AssignCaseData,
+  AssignableUserRecord,
+  CaseAssignmentRecord,
+  CaseEventRecord,
+  CaseNoteRecord,
+  CaseRecord,
+  CaseRepository,
+  CaseResponseRecord,
+  ClassifyCaseData,
+  ClientDto,
+  CreateCaseData,
+  CreateAlertData,
+  CreateCaseResponseData,
+  CreateClientData,
+  CreatePqrTypeData,
+  ListCasesParams,
+  ListCasesResult,
+  PqrTypeDto,
+  SlaRuleRecord,
+  TransitionCaseData,
+} from './case.types.js';
+
+const OPEN_STATUSES = ['RADICADA', 'ASIGNADA', 'EN_GESTION', 'REABIERTA'] as const;
+
+const assigneeUsers = alias(users, 'case_assignee');
+const noteAuthors = alias(users, 'note_author');
+
+const caseSelection = {
+  id: cases.id,
+  radicado: cases.radicado,
+  clientId: cases.clientId,
+  clientName: clients.name,
+  pqrTypeId: cases.pqrTypeId,
+  pqrTypeName: pqrTypes.name,
+  status: cases.status,
+  classificationStatus: cases.classificationStatus,
+  origin: cases.origin,
+  assigneeId: cases.assigneeId,
+  assigneeName: assigneeUsers.fullName,
+  assigneeEmail: assigneeUsers.email,
+  subject: cases.subject,
+  senderEmail: cases.senderEmail,
+  senderName: cases.senderName,
+  receivedAt: cases.receivedAt,
+  deadlineAt: cases.deadlineAt,
+  internalGoalAt: cases.internalGoalAt,
+  closedAt: cases.closedAt,
+  reopenedAt: cases.reopenedAt,
+  version: cases.version,
+  createdAt: cases.createdAt,
+  updatedAt: cases.updatedAt,
+};
+
+type CaseRow = {
+  id: string;
+  radicado: string | null;
+  clientId: string | null;
+  clientName: string | null;
+  pqrTypeId: string | null;
+  pqrTypeName: string | null;
+  status: CaseRecord['status'];
+  classificationStatus: CaseRecord['classificationStatus'];
+  origin: CaseRecord['origin'];
+  assigneeId: string | null;
+  assigneeName: string | null;
+  assigneeEmail: string | null;
+  subject: string;
+  senderEmail: string;
+  senderName: string | null;
+  receivedAt: Date;
+  deadlineAt: Date | null;
+  internalGoalAt: Date | null;
+  closedAt: Date | null;
+  reopenedAt: Date | null;
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+function mapCase(row: CaseRow): CaseRecord {
+  return { ...row };
+}
+
+function escapeLike(value: string): string {
+  return `%${value.replace(/[\\%_]/g, '\\$&')}%`;
+}
+
+export class DrizzleCaseRepository implements CaseRepository {
+  constructor(private readonly db: Database) {}
+
+  private baseQuery() {
+    return this.db
+      .select(caseSelection)
+      .from(cases)
+      .leftJoin(clients, eq(cases.clientId, clients.id))
+      .leftJoin(pqrTypes, eq(cases.pqrTypeId, pqrTypes.id))
+      .leftJoin(assigneeUsers, eq(cases.assigneeId, assigneeUsers.id));
+  }
+
+  async findById(id: string): Promise<CaseRecord | null> {
+    const rows = await this.baseQuery().where(eq(cases.id, id)).limit(1);
+    const row = rows[0];
+    return row ? mapCase(row) : null;
+  }
+
+  async list(params: ListCasesParams): Promise<ListCasesResult> {
+    const filters: SQL[] = [];
+
+    if (params.status) filters.push(eq(cases.status, params.status));
+    if (params.clientId) filters.push(eq(cases.clientId, params.clientId));
+    if (params.pqrTypeId) filters.push(eq(cases.pqrTypeId, params.pqrTypeId));
+    if (params.assigneeId) filters.push(eq(cases.assigneeId, params.assigneeId));
+    if (params.classificationStatus) {
+      filters.push(eq(cases.classificationStatus, params.classificationStatus));
+    }
+    if (params.unassigned) {
+      filters.push(isNull(cases.assigneeId), inArray(cases.status, [...OPEN_STATUSES]));
+    }
+    if (params.risk === 'OVERDUE') {
+      filters.push(inArray(cases.status, [...OPEN_STATUSES]), lt(cases.deadlineAt, sql`now()`));
+    } else if (params.risk === 'GOAL_BREACHED') {
+      filters.push(
+        inArray(cases.status, [...OPEN_STATUSES]),
+        lt(cases.internalGoalAt, sql`now()`),
+        or(isNull(cases.deadlineAt), gte(cases.deadlineAt, sql`now()`)) as SQL,
+      );
+    } else if (params.risk === 'AT_RISK') {
+      // Aproximación SQL al 70 % de la ventana de meta interna (en tiempo calendario);
+      // el riesgo exacto en días hábiles se calcula en el servicio y se devuelve en el DTO.
+      filters.push(
+        inArray(cases.status, [...OPEN_STATUSES]),
+        sql`unix_timestamp(${cases.internalGoalAt}) is not null`,
+        sql`unix_timestamp(${cases.receivedAt}) + (unix_timestamp(${cases.internalGoalAt}) - unix_timestamp(${cases.receivedAt})) * 0.7 <= unix_timestamp()`,
+        gte(cases.internalGoalAt, sql`now()`),
+      );
+    }
+    if (params.search) {
+      const pattern = escapeLike(params.search);
+      const searchFilter = or(
+        like(cases.radicado, pattern),
+        like(cases.subject, pattern),
+        like(cases.senderEmail, pattern),
+        like(cases.senderName, pattern),
+      );
+      if (searchFilter) filters.push(searchFilter);
+    }
+
+    const where = filters.length > 0 ? and(...filters) : undefined;
+    const offset = (params.page - 1) * params.pageSize;
+
+    const rows = await this.baseQuery()
+      .where(where)
+      .orderBy(sql`${cases.deadlineAt} is null`, asc(cases.deadlineAt), desc(cases.receivedAt))
+      .limit(params.pageSize)
+      .offset(offset);
+
+    const totalRows = await this.db.select({ value: count() }).from(cases).where(where);
+    const total = totalRows[0]?.value ?? 0;
+
+    return { items: rows.map(mapCase), total };
+  }
+
+  async nextRadicado(clientId: string, year: number): Promise<number> {
+    return this.db.transaction(async (tx) => {
+      await tx
+        .insert(radicadoSequences)
+        .values({ clientId, year, lastValue: 1 })
+        .onDuplicateKeyUpdate({ set: { lastValue: sql`last_value + 1` } });
+
+      const rows = await tx
+        .select({ lastValue: radicadoSequences.lastValue })
+        .from(radicadoSequences)
+        .where(and(eq(radicadoSequences.clientId, clientId), eq(radicadoSequences.year, year)))
+        .limit(1);
+
+      return rows[0]?.lastValue ?? 1;
+    });
+  }
+
+  async create(data: CreateCaseData): Promise<CaseRecord> {
+    await this.db.transaction(async (tx) => {
+      await tx.insert(cases).values({
+        id: data.id,
+        radicado: data.radicado,
+        clientId: data.clientId,
+        pqrTypeId: data.pqrTypeId,
+        status: 'RADICADA',
+        classificationStatus: 'CLASSIFIED',
+        origin: 'MANUAL',
+        subject: data.subject,
+        senderEmail: data.senderEmail,
+        senderName: data.senderName,
+        receivedAt: data.receivedAt,
+        dateHeader: data.receivedAt,
+        deadlineAt: data.deadlineAt,
+        internalGoalAt: data.internalGoalAt,
+      });
+
+      await tx.insert(caseEvents).values({
+        caseId: data.id,
+        eventType: 'CREATED',
+        actorUserId: data.actorUserId,
+        actorRole: data.actorRole,
+        occurredAt: data.receivedAt,
+        afterJson: {
+          radicado: data.radicado,
+          status: 'RADICADA',
+          clientId: data.clientId,
+          pqrTypeId: data.pqrTypeId,
+        },
+        ip: data.context.ip ?? null,
+        userAgent: data.context.userAgent ?? null,
+        requestId: data.context.requestId ?? null,
+      });
+    });
+
+    const created = await this.findById(data.id);
+    if (!created) {
+      throw new Error('No se pudo recuperar el caso recién creado');
+    }
+    return created;
+  }
+
+  async addNote(
+    caseId: string,
+    authorId: string,
+    body: string,
+    event?: AddNoteEventData,
+  ): Promise<CaseNoteRecord> {
+    const id = randomUUID();
+    await this.db.transaction(async (tx) => {
+      await tx.insert(caseNotes).values({ id, caseId, authorId, body });
+
+      if (event) {
+        await tx.insert(caseEvents).values({
+          caseId,
+          eventType: 'NOTE_ADDED',
+          actorUserId: authorId,
+          actorRole: event.actorRole,
+          occurredAt: event.at,
+          ip: event.context.ip ?? null,
+          userAgent: event.context.userAgent ?? null,
+          requestId: event.context.requestId ?? null,
+        });
+      }
+    });
+    const rows = await this.db
+      .select({
+        id: caseNotes.id,
+        authorId: caseNotes.authorId,
+        authorName: noteAuthors.fullName,
+        body: caseNotes.body,
+        createdAt: caseNotes.createdAt,
+      })
+      .from(caseNotes)
+      .leftJoin(noteAuthors, eq(caseNotes.authorId, noteAuthors.id))
+      .where(eq(caseNotes.id, id))
+      .limit(1);
+    const row = rows[0];
+    if (!row) {
+      throw new Error('No se pudo recuperar la nota recién creada');
+    }
+    return row;
+  }
+
+  async createResponse(data: CreateCaseResponseData): Promise<CaseResponseRecord> {
+    await this.db.transaction(async (tx) => {
+      await tx.insert(caseResponses).values({
+        id: data.id,
+        caseId: data.caseId,
+        authorId: data.authorId,
+        status: 'SENT',
+        subject: data.subject,
+        bodyText: data.bodyText,
+        recipientsJson: data.recipients,
+        ccJson: data.cc,
+        sentAt: data.at,
+      });
+
+      await tx.insert(caseEvents).values({
+        caseId: data.caseId,
+        eventType: 'RESPONSE_REGISTERED',
+        actorUserId: data.authorId,
+        actorRole: data.actorRole,
+        occurredAt: data.at,
+        afterJson: { responseId: data.id, subject: data.subject },
+        ip: data.context.ip ?? null,
+        userAgent: data.context.userAgent ?? null,
+        requestId: data.context.requestId ?? null,
+      });
+    });
+
+    const rows = await this.listResponses(data.caseId);
+    const created = rows.find((response) => response.id === data.id);
+    if (!created) {
+      throw new Error('No se pudo recuperar la respuesta recién creada');
+    }
+    return created;
+  }
+
+  async listResponses(caseId: string): Promise<CaseResponseRecord[]> {
+    const rows = await this.db
+      .select({
+        id: caseResponses.id,
+        authorId: caseResponses.authorId,
+        authorName: noteAuthors.fullName,
+        status: caseResponses.status,
+        subject: caseResponses.subject,
+        bodyText: caseResponses.bodyText,
+        recipientsJson: caseResponses.recipientsJson,
+        ccJson: caseResponses.ccJson,
+        sentAt: caseResponses.sentAt,
+        createdAt: caseResponses.createdAt,
+      })
+      .from(caseResponses)
+      .leftJoin(noteAuthors, eq(caseResponses.authorId, noteAuthors.id))
+      .where(eq(caseResponses.caseId, caseId))
+      .orderBy(asc(caseResponses.createdAt));
+
+    return rows.map((row) => ({
+      id: row.id,
+      authorId: row.authorId,
+      authorName: row.authorName,
+      status: row.status,
+      subject: row.subject,
+      bodyText: row.bodyText,
+      recipients: Array.isArray(row.recipientsJson) ? (row.recipientsJson as string[]) : [],
+      cc: Array.isArray(row.ccJson) ? (row.ccJson as string[]) : [],
+      sentAt: row.sentAt,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  async countSentResponses(caseId: string): Promise<number> {
+    const rows = await this.db
+      .select({ value: count() })
+      .from(caseResponses)
+      .where(and(eq(caseResponses.caseId, caseId), eq(caseResponses.status, 'SENT')));
+    return rows[0]?.value ?? 0;
+  }
+
+  async listOpenCases(): Promise<CaseRecord[]> {
+    const rows = await this.baseQuery()
+      .where(inArray(cases.status, [...OPEN_STATUSES]))
+      .orderBy(sql`${cases.deadlineAt} is null`, asc(cases.deadlineAt));
+    return rows.map(mapCase);
+  }
+
+  async createAlertIfAbsent(data: CreateAlertData): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const existing = await tx
+        .select({ id: alerts.id })
+        .from(alerts)
+        .where(eq(alerts.dedupeKey, data.dedupeKey))
+        .limit(1);
+      if (existing.length > 0) {
+        return false;
+      }
+
+      await tx.insert(alerts).values({
+        id: data.id,
+        caseId: data.caseId,
+        threshold: data.threshold,
+        dedupeKey: data.dedupeKey,
+        status: 'PENDING',
+      });
+
+      if (data.notificationUserId && data.notificationTitle) {
+        await tx.insert(notifications).values({
+          id: randomUUID(),
+          userId: data.notificationUserId,
+          caseId: data.caseId,
+          type: 'CASE_ALERT',
+          title: data.notificationTitle,
+          body: data.notificationBody,
+        });
+      }
+
+      return true;
+    });
+  }
+
+  async classify(data: ClassifyCaseData): Promise<CaseRecord> {
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(cases)
+        .set({
+          clientId: data.clientId,
+          pqrTypeId: data.pqrTypeId,
+          classificationStatus: 'CLASSIFIED',
+          radicado: data.radicado,
+          deadlineAt: data.deadlineAt,
+          internalGoalAt: data.internalGoalAt,
+          version: sql`${cases.version} + 1`,
+        })
+        .where(eq(cases.id, data.caseId));
+
+      await tx.insert(caseEvents).values({
+        caseId: data.caseId,
+        eventType: 'CLASSIFIED',
+        actorUserId: data.actorUserId,
+        actorRole: data.actorRole,
+        occurredAt: data.at,
+        afterJson: {
+          clientId: data.clientId,
+          pqrTypeId: data.pqrTypeId,
+          radicado: data.radicado,
+          classificationStatus: 'CLASSIFIED',
+        },
+        ip: data.context.ip ?? null,
+        userAgent: data.context.userAgent ?? null,
+        requestId: data.context.requestId ?? null,
+      });
+    });
+
+    const updated = await this.findById(data.caseId);
+    if (!updated) {
+      throw new Error('No se pudo recuperar el caso clasificado');
+    }
+    return updated;
+  }
+
+  async assign(data: AssignCaseData): Promise<CaseRecord> {
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(caseAssignments)
+        .set({ unassignedAt: data.at })
+        .where(and(eq(caseAssignments.caseId, data.caseId), isNull(caseAssignments.unassignedAt)));
+
+      await tx.insert(caseAssignments).values({
+        id: randomUUID(),
+        caseId: data.caseId,
+        assigneeId: data.assigneeId,
+        assignedById: data.assignedById,
+        reason: data.reason,
+        assignedAt: data.at,
+      });
+
+      await tx
+        .update(cases)
+        .set({
+          assigneeId: data.assigneeId,
+          status: data.nextStatus,
+          version: sql`${cases.version} + 1`,
+        })
+        .where(eq(cases.id, data.caseId));
+
+      await tx.insert(caseEvents).values({
+        caseId: data.caseId,
+        eventType: 'ASSIGNED',
+        actorUserId: data.assignedById,
+        actorRole: data.actorRole,
+        occurredAt: data.at,
+        beforeJson: { assigneeId: data.previousAssigneeId },
+        afterJson: { assigneeId: data.assigneeId, status: data.nextStatus },
+        metadataJson: data.reason ? { reason: data.reason } : null,
+        ip: data.context.ip ?? null,
+        userAgent: data.context.userAgent ?? null,
+        requestId: data.context.requestId ?? null,
+      });
+    });
+
+    const updated = await this.findById(data.caseId);
+    if (!updated) {
+      throw new Error('No se pudo recuperar el caso asignado');
+    }
+    return updated;
+  }
+
+  async transition(data: TransitionCaseData): Promise<CaseRecord> {
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(cases)
+        .set({
+          status: data.toStatus,
+          version: sql`${cases.version} + 1`,
+          ...(data.closedAt ? { closedAt: data.closedAt } : {}),
+          ...(data.reopenedAt ? { reopenedAt: data.reopenedAt } : {}),
+        })
+        .where(eq(cases.id, data.caseId));
+
+      await tx.insert(caseEvents).values({
+        caseId: data.caseId,
+        eventType: 'STATUS_CHANGED',
+        actorUserId: data.actorUserId,
+        actorRole: data.actorRole,
+        occurredAt: data.at,
+        afterJson: { status: data.toStatus },
+        metadataJson: data.note ? { note: data.note } : null,
+        ip: data.context.ip ?? null,
+        userAgent: data.context.userAgent ?? null,
+        requestId: data.context.requestId ?? null,
+      });
+    });
+
+    const updated = await this.findById(data.caseId);
+    if (!updated) {
+      throw new Error('No se pudo recuperar el caso actualizado');
+    }
+    return updated;
+  }
+
+  async listEvents(caseId: string): Promise<CaseEventRecord[]> {
+    const rows = await this.db
+      .select({
+        id: caseEvents.id,
+        eventType: caseEvents.eventType,
+        actorUserId: caseEvents.actorUserId,
+        actorRole: caseEvents.actorRole,
+        occurredAt: caseEvents.occurredAt,
+        before: caseEvents.beforeJson,
+        after: caseEvents.afterJson,
+        metadata: caseEvents.metadataJson,
+      })
+      .from(caseEvents)
+      .where(eq(caseEvents.caseId, caseId))
+      .orderBy(asc(caseEvents.id));
+    return rows;
+  }
+
+  async listNotes(caseId: string): Promise<CaseNoteRecord[]> {
+    return this.db
+      .select({
+        id: caseNotes.id,
+        authorId: caseNotes.authorId,
+        authorName: noteAuthors.fullName,
+        body: caseNotes.body,
+        createdAt: caseNotes.createdAt,
+      })
+      .from(caseNotes)
+      .leftJoin(noteAuthors, eq(caseNotes.authorId, noteAuthors.id))
+      .where(eq(caseNotes.caseId, caseId))
+      .orderBy(asc(caseNotes.createdAt));
+  }
+
+  async listAssignments(caseId: string): Promise<CaseAssignmentRecord[]> {
+    return this.db
+      .select({
+        id: caseAssignments.id,
+        assigneeId: caseAssignments.assigneeId,
+        assigneeName: assigneeUsers.fullName,
+        assignedById: caseAssignments.assignedById,
+        reason: caseAssignments.reason,
+        assignedAt: caseAssignments.assignedAt,
+        unassignedAt: caseAssignments.unassignedAt,
+      })
+      .from(caseAssignments)
+      .leftJoin(assigneeUsers, eq(caseAssignments.assigneeId, assigneeUsers.id))
+      .where(eq(caseAssignments.caseId, caseId))
+      .orderBy(desc(caseAssignments.assignedAt));
+  }
+
+  async findClientById(id: string): Promise<ClientDto | null> {
+    const rows = await this.db.select().from(clients).where(eq(clients.id, id)).limit(1);
+    const row = rows[0];
+    return row
+      ? {
+          id: row.id,
+          name: row.name,
+          code: row.code,
+          radicadoFormat: row.radicadoFormat,
+          active: row.active,
+        }
+      : null;
+  }
+
+  async findClientByCode(code: string): Promise<ClientDto | null> {
+    const rows = await this.db.select().from(clients).where(eq(clients.code, code)).limit(1);
+    const row = rows[0];
+    return row
+      ? {
+          id: row.id,
+          name: row.name,
+          code: row.code,
+          radicadoFormat: row.radicadoFormat,
+          active: row.active,
+        }
+      : null;
+  }
+
+  async listClients(): Promise<ClientDto[]> {
+    const rows = await this.db
+      .select()
+      .from(clients)
+      .where(eq(clients.active, true))
+      .orderBy(asc(clients.name));
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      code: row.code,
+      radicadoFormat: row.radicadoFormat,
+      active: row.active,
+    }));
+  }
+
+  async createClient(data: CreateClientData): Promise<ClientDto> {
+    await this.db.insert(clients).values({
+      id: data.id,
+      name: data.name,
+      code: data.code,
+      radicadoFormat: data.radicadoFormat,
+      active: true,
+    });
+    const created = await this.findClientById(data.id);
+    if (!created) {
+      throw new Error('No se pudo recuperar el cliente recién creado');
+    }
+    return created;
+  }
+
+  async findPqrTypeById(id: string): Promise<PqrTypeDto | null> {
+    const rows = await this.db.select().from(pqrTypes).where(eq(pqrTypes.id, id)).limit(1);
+    const row = rows[0];
+    return row
+      ? {
+          id: row.id,
+          code: row.code,
+          name: row.name,
+          description: row.description,
+          active: row.active,
+        }
+      : null;
+  }
+
+  async findPqrTypeByCode(code: string): Promise<PqrTypeDto | null> {
+    const rows = await this.db.select().from(pqrTypes).where(eq(pqrTypes.code, code)).limit(1);
+    const row = rows[0];
+    return row
+      ? {
+          id: row.id,
+          code: row.code,
+          name: row.name,
+          description: row.description,
+          active: row.active,
+        }
+      : null;
+  }
+
+  async listPqrTypes(): Promise<PqrTypeDto[]> {
+    const rows = await this.db
+      .select()
+      .from(pqrTypes)
+      .where(eq(pqrTypes.active, true))
+      .orderBy(asc(pqrTypes.name));
+    return rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      description: row.description,
+      active: row.active,
+    }));
+  }
+
+  async createPqrType(data: CreatePqrTypeData): Promise<PqrTypeDto> {
+    await this.db.insert(pqrTypes).values({
+      id: data.id,
+      code: data.code,
+      name: data.name,
+      description: data.description,
+      active: true,
+    });
+    const created = await this.findPqrTypeById(data.id);
+    if (!created) {
+      throw new Error('No se pudo recuperar el tipo recién creado');
+    }
+    return created;
+  }
+
+  async findActiveUser(id: string): Promise<AssignableUserRecord | null> {
+    const rows = await this.db
+      .select({
+        id: users.id,
+        email: users.email,
+        fullName: users.fullName,
+        role: users.role,
+      })
+      .from(users)
+      .where(and(eq(users.id, id), eq(users.active, true)))
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
+  async listAssignableUsers(): Promise<AssignableUserRecord[]> {
+    return this.db
+      .select({
+        id: users.id,
+        email: users.email,
+        fullName: users.fullName,
+        role: users.role,
+      })
+      .from(users)
+      .where(eq(users.active, true))
+      .orderBy(asc(users.fullName));
+  }
+
+  async findSlaRule(
+    clientId: string,
+    pqrTypeId: string,
+    onDateKey: string,
+  ): Promise<SlaRuleRecord | null> {
+    const rows = await this.db
+      .select({
+        businessDays: slaRules.businessDays,
+        internalGoalDays: slaRules.internalGoalDays,
+      })
+      .from(slaRules)
+      .where(
+        and(
+          eq(slaRules.clientId, clientId),
+          eq(slaRules.pqrTypeId, pqrTypeId),
+          eq(slaRules.active, true),
+          lte(slaRules.validFrom, onDateKey),
+          or(isNull(slaRules.validTo), gte(slaRules.validTo, onDateKey)),
+        ),
+      )
+      .orderBy(desc(slaRules.validFrom))
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
+  async getSettingNumber(key: string): Promise<number | null> {
+    const rows = await this.db
+      .select({ valueJson: settings.valueJson })
+      .from(settings)
+      .where(eq(settings.key, key))
+      .limit(1);
+    const value = rows[0]?.valueJson;
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  }
+
+  async listHolidayKeys(fromYear: number, toYear: number): Promise<string[]> {
+    const rows = await this.db
+      .select({ date: holidays.date })
+      .from(holidays)
+      .where(and(gte(holidays.year, fromYear), lte(holidays.year, toYear)));
+    return rows.map((row) => row.date);
+  }
+}

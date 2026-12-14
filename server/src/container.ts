@@ -6,6 +6,8 @@ import { JwtTokenService } from './infra/security/tokens.js';
 import { DrizzleAuditWriter } from './modules/audit/audit.repository.js';
 import { DrizzleRefreshTokenRepository } from './modules/auth/auth.repository.js';
 import { AuthService } from './modules/auth/auth.service.js';
+import { DrizzleCaseRepository } from './modules/cases/case.repository.js';
+import { CaseService } from './modules/cases/case.service.js';
 import { DrizzleUserRepository } from './modules/users/user.repository.js';
 import { UserService } from './modules/users/user.service.js';
 
@@ -28,5 +30,11 @@ export function createContainer() {
 
   const userService = new UserService({ users, passwords, audit });
 
-  return { authService, userService, checkDatabase };
+  const caseService = new CaseService({
+    cases: new DrizzleCaseRepository(db),
+    audit,
+    clock: systemClock,
+  });
+
+  return { authService, userService, caseService, checkDatabase };
 }

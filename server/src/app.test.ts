@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { unauthorized } from './infra/http/errors.js';
 import type { AuthService } from './modules/auth/auth.service.js';
+import type { CaseService } from './modules/cases/case.service.js';
 import type { UserService } from './modules/users/user.service.js';
 
 const admin: AuthUser = {
@@ -36,6 +37,7 @@ function makeApp(principal: AuthUser | null = admin) {
   return createApp({
     authService,
     userService: {} as UserService,
+    caseService: {} as CaseService,
     checkDatabase: async () => undefined,
   });
 }

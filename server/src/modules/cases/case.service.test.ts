@@ -1,0 +1,557 @@
+import type { AuthUser, ClientDto, PqrTypeDto } from '@pqr/shared';
+import { describe, expect, it } from 'vitest';
+import type { Clock } from '../../infra/clock.js';
+import type { AuditEventInput, AuditWriter } from '../audit/audit.types.js';
+import { formatRadicado, CaseService } from './case.service.js';
+import type {
+  AssignCaseData,
+  AssignableUserRecord,
+  CaseAssignmentRecord,
+  CaseEventRecord,
+  CaseNoteRecord,
+  CaseRecord,
+  CaseRepository,
+  CaseResponseRecord,
+  ClassifyCaseData,
+  CreateAlertData,
+  CreateCaseData,
+  CreateCaseResponseData,
+  CreateClientData,
+  CreatePqrTypeData,
+  ListCasesParams,
+  ListCasesResult,
+  SlaRuleRecord,
+  TransitionCaseData,
+} from './case.types.js';
+
+const CLIENT_ID = '11111111-1111-4111-8111-111111111111';
+const TYPE_ID = '22222222-2222-4222-8222-222222222222';
+const ASSIGNEE_ID = '33333333-3333-4333-8333-333333333333';
+const ACTOR_ID = '44444444-4444-4444-8444-444444444444';
+
+const fixedClock: Clock = { now: () => new Date('2026-01-02T15:00:00.000Z') };
+
+const coordinator: AuthUser = {
+  id: ACTOR_ID,
+  email: 'coordinadora@discol.test',
+  fullName: 'Coordinadora',
+  role: 'COORDINADOR',
+  active: true,
+  permissions: ['cases:read', 'cases:create', 'cases:assign', 'cases:transition', 'cases:reopen'],
+};
+
+const auxiliar: AuthUser = {
+  ...coordinator,
+  id: '55555555-5555-4555-8555-555555555555',
+  email: 'auxiliar@discol.test',
+  role: 'AUXILIAR',
+  permissions: ['cases:read', 'cases:create', 'cases:transition'],
+};
+
+class FakeAudit implements AuditWriter {
+  readonly events: AuditEventInput[] = [];
+  async record(event: AuditEventInput): Promise<void> {
+    this.events.push(event);
+  }
+}
+
+class FakeCases implements CaseRepository {
+  readonly cases = new Map<string, CaseRecord>();
+  readonly clients = new Map<string, ClientDto>();
+  readonly types = new Map<string, PqrTypeDto>();
+  readonly users = new Map<string, AssignableUserRecord>();
+  readonly notes: CaseNoteRecord[] = [];
+  readonly responses: CaseResponseRecord[] = [];
+  readonly assignments: CaseAssignmentRecord[] = [];
+  readonly events: CaseEventRecord[] = [];
+  readonly sequences = new Map<string, number>();
+  sla: SlaRuleRecord | null = { businessDays: 15, internalGoalDays: 2 };
+  private eventId = 0;
+
+  constructor() {
+    this.clients.set(CLIENT_ID, {
+      id: CLIENT_ID,
+      name: 'Acuacar',
+      code: 'ACU',
+      radicadoFormat: '{prefix}-{year}-{seq:6}',
+      active: true,
+    });
+    this.types.set(TYPE_ID, {
+      id: TYPE_ID,
+      code: 'PET',
+      name: 'Petición',
+      description: null,
+      active: true,
+    });
+    this.users.set(ASSIGNEE_ID, {
+      id: ASSIGNEE_ID,
+      email: 'auxiliar@discol.test',
+      fullName: 'Auxiliar de prueba',
+      role: 'AUXILIAR',
+    });
+  }
+
+  private pushEvent(caseId: string, eventType: string, actorUserId: string, at: Date): void {
+    this.events.push({
+      id: ++this.eventId,
+      eventType,
+      actorUserId,
+      actorRole: 'COORDINADOR',
+      occurredAt: at,
+      before: null,
+      after: null,
+      metadata: null,
+    });
+    void caseId;
+  }
+
+  async findById(id: string): Promise<CaseRecord | null> {
+    return this.cases.get(id) ?? null;
+  }
+
+  async list(params: ListCasesParams): Promise<ListCasesResult> {
+    let items = [...this.cases.values()];
+    if (params.status) items = items.filter((c) => c.status === params.status);
+    if (params.clientId) items = items.filter((c) => c.clientId === params.clientId);
+    const total = items.length;
+    items = items.slice((params.page - 1) * params.pageSize, params.page * params.pageSize);
+    return { items, total };
+  }
+
+  async nextRadicado(clientId: string, year: number): Promise<number> {
+    const key = `${clientId}-${year}`;
+    const next = (this.sequences.get(key) ?? 0) + 1;
+    this.sequences.set(key, next);
+    return next;
+  }
+
+  async create(data: CreateCaseData): Promise<CaseRecord> {
+    const record: CaseRecord = {
+      id: data.id,
+      radicado: data.radicado,
+      clientId: data.clientId,
+      clientName: this.clients.get(data.clientId)?.name ?? null,
+      pqrTypeId: data.pqrTypeId,
+      pqrTypeName: this.types.get(data.pqrTypeId)?.name ?? null,
+      status: 'RADICADA',
+      classificationStatus: 'CLASSIFIED',
+      origin: 'MANUAL',
+      assigneeId: null,
+      assigneeName: null,
+      assigneeEmail: null,
+      subject: data.subject,
+      senderEmail: data.senderEmail,
+      senderName: data.senderName,
+      receivedAt: data.receivedAt,
+      deadlineAt: data.deadlineAt,
+      internalGoalAt: data.internalGoalAt,
+      closedAt: null,
+      reopenedAt: null,
+      version: 0,
+      createdAt: data.receivedAt,
+      updatedAt: data.receivedAt,
+    };
+    this.cases.set(record.id, record);
+    this.pushEvent(record.id, 'CREATED', data.actorUserId, data.receivedAt);
+    return record;
+  }
+
+  async addNote(_caseId: string, authorId: string, body: string): Promise<CaseNoteRecord> {
+    const note: CaseNoteRecord = {
+      id: `note-${this.notes.length + 1}`,
+      authorId,
+      authorName: this.users.get(authorId)?.fullName ?? null,
+      body,
+      createdAt: fixedClock.now(),
+    };
+    this.notes.push(note);
+    return note;
+  }
+
+  async assign(data: AssignCaseData): Promise<CaseRecord> {
+    const record = this.cases.get(data.caseId);
+    if (!record) throw new Error('Caso inexistente en la prueba');
+    for (const assignment of this.assignments) {
+      if (assignment.assigneeId && !assignment.unassignedAt) {
+        assignment.unassignedAt = data.at;
+      }
+    }
+    const assignee = this.users.get(data.assigneeId);
+    this.assignments.push({
+      id: `assignment-${this.assignments.length + 1}`,
+      assigneeId: data.assigneeId,
+      assigneeName: assignee?.fullName ?? null,
+      assignedById: data.assignedById,
+      reason: data.reason,
+      assignedAt: data.at,
+      unassignedAt: null,
+    });
+    record.assigneeId = data.assigneeId;
+    record.assigneeName = assignee?.fullName ?? null;
+    record.assigneeEmail = assignee?.email ?? null;
+    record.status = data.nextStatus;
+    record.version += 1;
+    this.pushEvent(record.id, 'ASSIGNED', data.assignedById, data.at);
+    return record;
+  }
+
+  async transition(data: TransitionCaseData): Promise<CaseRecord> {
+    const record = this.cases.get(data.caseId);
+    if (!record) throw new Error('Caso inexistente en la prueba');
+    record.status = data.toStatus;
+    record.version += 1;
+    if (data.closedAt) record.closedAt = data.closedAt;
+    if (data.reopenedAt) record.reopenedAt = data.reopenedAt;
+    this.pushEvent(record.id, 'STATUS_CHANGED', data.actorUserId, data.at);
+    return record;
+  }
+
+  async createResponse(data: CreateCaseResponseData): Promise<CaseResponseRecord> {
+    const record: CaseResponseRecord = {
+      id: data.id,
+      authorId: data.authorId,
+      authorName: this.users.get(data.authorId)?.fullName ?? null,
+      status: 'SENT',
+      subject: data.subject,
+      bodyText: data.bodyText,
+      recipients: data.recipients,
+      cc: data.cc,
+      sentAt: data.at,
+      createdAt: data.at,
+    };
+    this.responses.push(record);
+    this.pushEvent(data.caseId, 'RESPONSE_REGISTERED', data.authorId, data.at);
+    return record;
+  }
+
+  async listResponses(): Promise<CaseResponseRecord[]> {
+    return this.responses;
+  }
+
+  async countSentResponses(): Promise<number> {
+    return this.responses.filter((response) => response.status === 'SENT').length;
+  }
+
+  async classify(data: ClassifyCaseData): Promise<CaseRecord> {
+    const record = this.cases.get(data.caseId);
+    if (!record) throw new Error('Caso inexistente en la prueba');
+    record.clientId = data.clientId;
+    record.clientName = this.clients.get(data.clientId)?.name ?? null;
+    record.pqrTypeId = data.pqrTypeId;
+    record.pqrTypeName = this.types.get(data.pqrTypeId)?.name ?? null;
+    record.classificationStatus = 'CLASSIFIED';
+    record.radicado = data.radicado;
+    record.deadlineAt = data.deadlineAt;
+    record.internalGoalAt = data.internalGoalAt;
+    record.version += 1;
+    this.pushEvent(record.id, 'CLASSIFIED', data.actorUserId, data.at);
+    return record;
+  }
+
+  readonly alertKeys = new Set<string>();
+
+  async listOpenCases(): Promise<CaseRecord[]> {
+    return [...this.cases.values()].filter((record) =>
+      ['RADICADA', 'ASIGNADA', 'EN_GESTION', 'REABIERTA'].includes(record.status),
+    );
+  }
+
+  async createAlertIfAbsent(data: CreateAlertData): Promise<boolean> {
+    if (this.alertKeys.has(data.dedupeKey)) return false;
+    this.alertKeys.add(data.dedupeKey);
+    return true;
+  }
+
+  async listEvents(): Promise<CaseEventRecord[]> {
+    return this.events;
+  }
+
+  async listNotes(): Promise<CaseNoteRecord[]> {
+    return this.notes;
+  }
+
+  async listAssignments(): Promise<CaseAssignmentRecord[]> {
+    return this.assignments;
+  }
+
+  async findClientById(id: string): Promise<ClientDto | null> {
+    return this.clients.get(id) ?? null;
+  }
+
+  async findClientByCode(code: string): Promise<ClientDto | null> {
+    return [...this.clients.values()].find((c) => c.code === code) ?? null;
+  }
+
+  async listClients(): Promise<ClientDto[]> {
+    return [...this.clients.values()];
+  }
+
+  async createClient(data: CreateClientData): Promise<ClientDto> {
+    const client: ClientDto = { ...data, active: true };
+    this.clients.set(client.id, client);
+    return client;
+  }
+
+  async findPqrTypeById(id: string): Promise<PqrTypeDto | null> {
+    return this.types.get(id) ?? null;
+  }
+
+  async findPqrTypeByCode(code: string): Promise<PqrTypeDto | null> {
+    return [...this.types.values()].find((t) => t.code === code) ?? null;
+  }
+
+  async listPqrTypes(): Promise<PqrTypeDto[]> {
+    return [...this.types.values()];
+  }
+
+  async createPqrType(data: CreatePqrTypeData): Promise<PqrTypeDto> {
+    const type: PqrTypeDto = { ...data, active: true };
+    this.types.set(type.id, type);
+    return type;
+  }
+
+  async findActiveUser(id: string): Promise<AssignableUserRecord | null> {
+    return this.users.get(id) ?? null;
+  }
+
+  async listAssignableUsers(): Promise<AssignableUserRecord[]> {
+    return [...this.users.values()];
+  }
+
+  async findSlaRule(): Promise<SlaRuleRecord | null> {
+    return this.sla;
+  }
+
+  async getSettingNumber(): Promise<number | null> {
+    return 2;
+  }
+
+  async listHolidayKeys(): Promise<string[]> {
+    return [];
+  }
+}
+
+function makeService() {
+  const repository = new FakeCases();
+  const audit = new FakeAudit();
+  const service = new CaseService({ cases: repository, audit, clock: fixedClock });
+  return { service, repository, audit };
+}
+
+async function createSampleCase(service: CaseService) {
+  return service.create(
+    {
+      clientId: CLIENT_ID,
+      pqrTypeId: TYPE_ID,
+      subject: 'Solicitud de información sobre mi factura',
+      senderEmail: 'ciudadano@example.com',
+      senderName: 'María Pérez',
+      receivedAt: '2026-01-02T15:00:00.000Z', // viernes
+      description: 'El ciudadano solicita el detalle de su factura.',
+    },
+    coordinator,
+    { requestId: 'req-1' },
+  );
+}
+
+describe('CaseService', () => {
+  it('creates a manual case with radicado, business-day deadlines and audits it', async () => {
+    const { service, repository, audit } = makeService();
+
+    const created = await createSampleCase(service);
+
+    expect(created.radicado).toBe('ACU-2026-000001');
+    expect(created.status).toBe('RADICADA');
+    // 15 días hábiles desde el viernes 2026-01-02 = viernes 2026-01-23.
+    expect(created.deadlineAt).toBe('2026-01-23T15:00:00.000Z');
+    // Meta interna de 2 días hábiles = martes 2026-01-06.
+    expect(created.internalGoalAt).toBe('2026-01-06T15:00:00.000Z');
+    expect(repository.notes).toHaveLength(1);
+    expect(repository.notes[0]?.body).toContain('detalle de su factura');
+    expect(audit.events.at(-1)?.action).toBe('CASE_CREATED');
+  });
+
+  it('rejects a case for an unknown client', async () => {
+    const { service } = makeService();
+
+    await expect(
+      service.create(
+        {
+          clientId: '99999999-9999-4999-8999-999999999999',
+          pqrTypeId: TYPE_ID,
+          subject: 'Asunto de prueba válido',
+          senderEmail: 'ciudadano@example.com',
+        },
+        coordinator,
+        {},
+      ),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('assigns a RADICADA case and moves it to ASIGNADA', async () => {
+    const { service, repository, audit } = makeService();
+    const created = await createSampleCase(service);
+
+    const assigned = await service.assign(
+      created.id,
+      { assigneeId: ASSIGNEE_ID, reason: 'Por carga de trabajo' },
+      coordinator,
+      {},
+    );
+
+    expect(assigned.status).toBe('ASIGNADA');
+    expect(assigned.assigneeId).toBe(ASSIGNEE_ID);
+    expect(repository.assignments).toHaveLength(1);
+    expect(audit.events.at(-1)?.action).toBe('CASE_ASSIGNED');
+  });
+
+  it('does not assign a closed case', async () => {
+    const { service, repository } = makeService();
+    const created = await createSampleCase(service);
+    const stored = repository.cases.get(created.id);
+    if (stored) stored.status = 'CERRADA';
+
+    await expect(
+      service.assign(created.id, { assigneeId: ASSIGNEE_ID }, coordinator, {}),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  it('rejects transitions that skip states', async () => {
+    const { service } = makeService();
+    const created = await createSampleCase(service);
+
+    await expect(
+      service.transition(created.id, { toStatus: 'EN_GESTION' }, coordinator, {}),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  it('requires the reopen permission to reopen a case', async () => {
+    const { service, repository } = makeService();
+    const created = await createSampleCase(service);
+    const stored = repository.cases.get(created.id);
+    if (stored) stored.status = 'CERRADA';
+
+    await expect(
+      service.transition(created.id, { toStatus: 'REABIERTA' }, auxiliar, {}),
+    ).rejects.toMatchObject({ code: 'AUTH_FORBIDDEN' });
+
+    const reopened = await service.transition(
+      created.id,
+      { toStatus: 'REABIERTA' },
+      coordinator,
+      {},
+    );
+    expect(reopened.status).toBe('REABIERTA');
+    expect(reopened.reopenedAt).not.toBeNull();
+  });
+
+  it('adds a note to an open case and rejects notes on closed cases', async () => {
+    const { service, repository, audit } = makeService();
+    const created = await createSampleCase(service);
+
+    const note = await service.addNote(
+      created.id,
+      { body: 'Se contactó al ciudadano por teléfono.' },
+      coordinator,
+      {},
+    );
+
+    expect(note.body).toContain('Se contactó al ciudadano');
+    expect(audit.events.at(-1)?.action).toBe('CASE_NOTE_ADDED');
+
+    const stored = repository.cases.get(created.id);
+    if (stored) stored.status = 'CERRADA';
+    await expect(
+      service.addNote(created.id, { body: 'Nota tardía' }, coordinator, {}),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  it('requires a registered response before transitioning to RESPONDIDA', async () => {
+    const { service, audit } = makeService();
+    const created = await createSampleCase(service);
+    await service.assign(created.id, { assigneeId: ASSIGNEE_ID }, coordinator, {});
+    await service.transition(created.id, { toStatus: 'EN_GESTION' }, coordinator, {});
+
+    await expect(
+      service.transition(created.id, { toStatus: 'RESPONDIDA' }, coordinator, {}),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+
+    const response = await service.registerResponse(
+      created.id,
+      {
+        subject: 'Respuesta a su solicitud',
+        bodyText: 'Damos respuesta a su solicitud radicada.',
+        recipients: ['ciudadano@example.com'],
+      },
+      coordinator,
+      {},
+    );
+
+    expect(response.status).toBe('SENT');
+    expect(audit.events.at(-1)?.action).toBe('RESPONSE_REGISTERED');
+
+    const transitioned = await service.transition(
+      created.id,
+      { toStatus: 'RESPONDIDA' },
+      coordinator,
+      {},
+    );
+    expect(transitioned.status).toBe('RESPONDIDA');
+  });
+
+  it('classifies a pending case with radicado and deadlines', async () => {
+    const { service, repository, audit } = makeService();
+    const pending = await createSampleCase(service);
+    const stored = repository.cases.get(pending.id);
+    if (stored) {
+      stored.classificationStatus = 'PENDING';
+      stored.radicado = null;
+      stored.clientId = null;
+      stored.pqrTypeId = null;
+      stored.deadlineAt = null;
+      stored.internalGoalAt = null;
+    }
+
+    const classified = await service.classify(
+      pending.id,
+      { clientId: CLIENT_ID, pqrTypeId: TYPE_ID },
+      coordinator,
+      {},
+    );
+
+    expect(classified.classificationStatus).toBe('CLASSIFIED');
+    expect(classified.radicado).toBe('ACU-2026-000002');
+    expect(classified.deadlineAt).toBe('2026-01-23T15:00:00.000Z');
+    expect(audit.events.at(-1)?.action).toBe('CASE_CLASSIFIED');
+
+    await expect(
+      service.classify(pending.id, { clientId: CLIENT_ID, pqrTypeId: TYPE_ID }, coordinator, {}),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  it('generates alerts once per threshold (deduplicated)', async () => {
+    const { service, repository } = makeService();
+    const created = await createSampleCase(service);
+    const stored = repository.cases.get(created.id);
+    if (stored) {
+      stored.status = 'EN_GESTION';
+      stored.assigneeId = ASSIGNEE_ID;
+      stored.receivedAt = new Date('2025-12-29T15:00:00.000Z');
+      stored.internalGoalAt = new Date('2025-12-31T15:00:00.000Z');
+      stored.deadlineAt = new Date('2026-01-19T15:00:00.000Z');
+    }
+
+    const first = await service.generateAlerts(coordinator, {});
+    expect(first.scanned).toBe(1);
+    expect(first.created).toBe(1);
+
+    const second = await service.generateAlerts(coordinator, {});
+    expect(second.created).toBe(0);
+    expect(second.skipped).toBe(1);
+  });
+
+  it('formats radicados with the configured template', () => {
+    expect(formatRadicado('{prefix}-{year}-{seq:6}', 'SUR', 2026, 42)).toBe('SUR-2026-000042');
+    expect(formatRadicado('{prefix}/{seq:4}', 'ACU', 2026, 7)).toBe('ACU/0007');
+  });
+});

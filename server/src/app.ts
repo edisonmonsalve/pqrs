@@ -11,6 +11,8 @@ import { logger } from './infra/logger.js';
 import { createAuthRouter } from './modules/auth/auth.controller.js';
 import { createRequireAuth, requirePermission } from './modules/auth/auth.middleware.js';
 import type { AuthService } from './modules/auth/auth.service.js';
+import { createCaseRouter } from './modules/cases/case.controller.js';
+import type { CaseService } from './modules/cases/case.service.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
 import { createUserRouter } from './modules/users/user.controller.js';
 import type { UserService } from './modules/users/user.service.js';
@@ -18,6 +20,7 @@ import type { UserService } from './modules/users/user.service.js';
 export interface AppDependencies {
   authService: AuthService;
   userService: UserService;
+  caseService: CaseService;
   checkDatabase: () => Promise<void>;
 }
 
@@ -75,6 +78,14 @@ export function createApp(deps: AppDependencies) {
     '/users',
     createUserRouter({
       userService: deps.userService,
+      requireAuth,
+      requirePermission,
+    }),
+  );
+  api.use(
+    '/cases',
+    createCaseRouter({
+      caseService: deps.caseService,
       requireAuth,
       requirePermission,
     }),
