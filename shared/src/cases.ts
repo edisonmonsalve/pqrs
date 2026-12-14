@@ -1,3 +1,8 @@
+import { z } from 'zod';
+import { emailSchema } from './auth.js';
+import type { Role } from './roles.js';
+import { businessDaysBetween, type HolidaySet } from './terms.js';
+
 export const CASE_STATUSES = [
   'RADICADA',
   'ASIGNADA',
@@ -41,4 +46,263 @@ export function isOpenStatus(status: CaseStatus): boolean {
 
 export function isClosedStatus(status: CaseStatus): boolean {
   return (CLOSED_CASE_STATUSES as readonly CaseStatus[]).includes(status);
+}
+
+// ---------------------------------------------------------------------------
+// Contratos de casos (bandeja) y datos de referencia.
+// Los plazos se calculan en el servidor con las reglas parametrizadas
+// (sla_rules/holidays/settings); aquí solo viaja el contrato.
+// ---------------------------------------------------------------------------
+
+export const createCaseSchema = z.object({
+  clientId: z.string().uuid(),
+  pqrTypeId: z.string().uuid(),
+  subject: z.string().trim().min(5).max(500),
+  senderEmail: emailSchema,
+  senderName: z.string().trim().min(3).max(160).optional(),
+  receivedAt: z.string().datetime().optional(),
+  description: z.string().trim().min(1).max(20000).optional(),
+});
+
+export type CreateCaseInput = z.infer<typeof createCaseSchema>;
+
+export const CASE_RISKS = ['AT_RISK', 'GOAL_BREACHED', 'OVERDUE'] as const;
+
+export type CaseRisk = (typeof CASE_RISKS)[number];
+
+export const CASE_RISK_LABELS: Record<CaseRisk, string> = {
+  AT_RISK: 'En riesgo',
+  GOAL_BREACHED: 'Meta interna vencida',
+  OVERDUE: 'Vencido',
+};
+
+/**
+ * Riesgo provisional de un caso abierto (pendiente de validación de Discol):
+ * - OVERDUE: pasó la fecha límite legal.
+ * - GOAL_BREACHED: pasó la meta interna, pero no la fecha límite.
+ * - AT_RISK: se alcanzó el 70 % de los días hábiles de la meta interna.
+ * Los casos cerrados no tienen riesgo.
+ */
+export function computeCaseRisk(params: {
+  status: CaseStatus;
+  receivedAt: Date;
+  internalGoalAt: Date | null;
+  deadlineAt: Date | null;
+  now: Date;
+  holidays?: HolidaySet;
+}): CaseRisk | null {
+  if (!isOpenStatus(params.status)) {
+    return null;
+  }
+
+  if (params.deadlineAt && params.now.getTime() > params.deadlineAt.getTime()) {
+    return 'OVERDUE';
+  }
+
+  if (params.internalGoalAt && params.now.getTime() > params.internalGoalAt.getTime()) {
+    return 'GOAL_BREACHED';
+  }
+
+  if (params.internalGoalAt) {
+    const holidays = params.holidays ?? new Set<string>();
+    const total = businessDaysBetween(params.receivedAt, params.internalGoalAt, holidays);
+    const elapsed = businessDaysBetween(params.receivedAt, params.now, holidays);
+    if (total > 0 && elapsed / total >= 0.7) {
+      return 'AT_RISK';
+    }
+  }
+
+  return null;
+}
+
+export const listCasesQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  search: z.string().trim().max(160).optional(),
+  status: z.enum(CASE_STATUSES).optional(),
+  clientId: z.string().uuid().optional(),
+  pqrTypeId: z.string().uuid().optional(),
+  assigneeId: z.string().uuid().optional(),
+  classificationStatus: z.enum(['PENDING', 'CLASSIFIED']).optional(),
+  risk: z.enum(CASE_RISKS).optional(),
+  unassigned: z
+    .union([z.literal('true'), z.literal('false')])
+    .transform((value) => value === 'true')
+    .optional(),
+});
+
+export type ListCasesQuery = z.infer<typeof listCasesQuerySchema>;
+
+export const assignCaseSchema = z.object({
+  assigneeId: z.string().uuid(),
+  reason: z.string().trim().max(500).optional(),
+});
+
+export type AssignCaseInput = z.infer<typeof assignCaseSchema>;
+
+export const transitionCaseSchema = z.object({
+  toStatus: z.enum(CASE_STATUSES),
+  note: z.string().trim().max(500).optional(),
+});
+
+export type TransitionCaseInput = z.infer<typeof transitionCaseSchema>;
+
+export const addCaseNoteSchema = z.object({
+  body: z.string().trim().min(1).max(5000),
+});
+
+export type AddCaseNoteInput = z.infer<typeof addCaseNoteSchema>;
+
+/**
+ * Registro de respuesta sin envío SMTP (provisional V1): queda como enviada
+ * en la plataforma con sentAt = ahora. La V2 la reemplazará por el envío
+ * real con hilo, manteniendo este contrato.
+ */
+export const createCaseResponseSchema = z.object({
+  subject: z.string().trim().min(3).max(500),
+  bodyText: z.string().trim().min(1).max(20000),
+  recipients: z.array(emailSchema).min(1).max(20),
+  cc: z.array(emailSchema).max(20).optional(),
+});
+
+export type CreateCaseResponseInput = z.infer<typeof createCaseResponseSchema>;
+
+export const classifyCaseSchema = z.object({
+  clientId: z.string().uuid(),
+  pqrTypeId: z.string().uuid(),
+});
+
+export type ClassifyCaseInput = z.infer<typeof classifyCaseSchema>;
+
+export interface CaseDto {
+  id: string;
+  radicado: string | null;
+  clientId: string | null;
+  clientName: string | null;
+  pqrTypeId: string | null;
+  pqrTypeName: string | null;
+  status: CaseStatus;
+  classificationStatus: 'PENDING' | 'CLASSIFIED';
+  origin: 'EMAIL' | 'MANUAL' | 'MIGRATED';
+  assigneeId: string | null;
+  assigneeName: string | null;
+  assigneeEmail: string | null;
+  subject: string;
+  senderEmail: string;
+  senderName: string | null;
+  receivedAt: string;
+  deadlineAt: string | null;
+  internalGoalAt: string | null;
+  closedAt: string | null;
+  reopenedAt: string | null;
+  risk: CaseRisk | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CaseEventDto {
+  id: number;
+  eventType: string;
+  actorUserId: string | null;
+  actorRole: Role | null;
+  occurredAt: string;
+  before: unknown;
+  after: unknown;
+  metadata: unknown;
+}
+
+export interface CaseNoteDto {
+  id: string;
+  authorId: string;
+  authorName: string | null;
+  body: string;
+  createdAt: string;
+}
+
+export interface CaseAssignmentDto {
+  id: string;
+  assigneeId: string;
+  assigneeName: string | null;
+  assignedById: string;
+  reason: string | null;
+  assignedAt: string;
+  unassignedAt: string | null;
+}
+
+export interface CaseResponseDto {
+  id: string;
+  authorId: string;
+  authorName: string | null;
+  status: 'DRAFT' | 'PENDING_APPROVAL' | 'SENT' | 'FAILED';
+  subject: string;
+  bodyText: string | null;
+  recipients: string[];
+  cc: string[];
+  sentAt: string | null;
+  createdAt: string;
+}
+
+export interface CaseDetailDto extends CaseDto {
+  events: CaseEventDto[];
+  notes: CaseNoteDto[];
+  assignments: CaseAssignmentDto[];
+  responses: CaseResponseDto[];
+}
+
+export interface AlertRunDto {
+  scanned: number;
+  created: number;
+  skipped: number;
+}
+
+export interface AssignableUserDto {
+  id: string;
+  email: string;
+  fullName: string;
+  role: Role;
+}
+
+// Datos de referencia: clientes y tipos de PQR.
+
+export const createClientSchema = z.object({
+  name: z.string().trim().min(3).max(120),
+  code: z
+    .string()
+    .trim()
+    .min(2)
+    .max(12)
+    .transform((value) => value.toUpperCase()),
+  radicadoFormat: z.string().trim().min(1).max(64).optional(),
+});
+
+export type CreateClientInput = z.infer<typeof createClientSchema>;
+
+export interface ClientDto {
+  id: string;
+  name: string;
+  code: string;
+  radicadoFormat: string;
+  active: boolean;
+}
+
+export const createPqrTypeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2)
+    .max(32)
+    .transform((value) => value.toUpperCase()),
+  name: z.string().trim().min(3).max(120),
+  description: z.string().trim().max(1000).optional(),
+});
+
+export type CreatePqrTypeInput = z.infer<typeof createPqrTypeSchema>;
+
+export interface PqrTypeDto {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  active: boolean;
 }
