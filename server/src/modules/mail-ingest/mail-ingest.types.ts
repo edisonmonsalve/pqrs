@@ -30,7 +30,7 @@ export interface MailSource {
   readonly isConfigured: boolean;
   readonly mailboxEmail: string;
   getUidValidity(): Promise<number>;
-  listNewMessages(sinceUid: number): Promise<ParsedInboundEmail[]>;
+  listNewMessages(sinceUid: number, limit?: number): Promise<ParsedInboundEmail[]>;
 }
 
 export interface AttachmentStorage {
@@ -92,6 +92,10 @@ export interface IngestRunResult {
   created: number;
   duplicates: number;
   failed: number;
+  /** Tope de mensajes procesados en esta corrida. */
+  limit: number;
+  /** true si se alcanzó el tope y puede haber más mensajes pendientes. */
+  hasMore: boolean;
   mailboxEmail: string;
   lastUid: number;
 }

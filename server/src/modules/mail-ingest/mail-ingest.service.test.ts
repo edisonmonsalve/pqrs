@@ -62,8 +62,9 @@ class FakeSource implements MailSource {
     return 12345;
   }
 
-  async listNewMessages(sinceUid: number): Promise<ParsedInboundEmail[]> {
-    return this.messages.filter((message) => message.uid > sinceUid);
+  async listNewMessages(sinceUid: number, limit?: number): Promise<ParsedInboundEmail[]> {
+    const filtered = this.messages.filter((message) => message.uid > sinceUid);
+    return limit ? filtered.slice(0, limit) : filtered;
   }
 }
 
@@ -110,7 +111,7 @@ class FakeAudit implements AuditWriter {
   }
 }
 
-function makeService(messages: ParsedInboundEmail[], configured = true) {
+function makeService(messages: ParsedInboundEmail[], configured = true, maxMessagesPerRun = 100) {
   const repository = new FakeRepository();
   const storage = new FakeStorage();
   const audit = new FakeAudit();
@@ -120,6 +121,7 @@ function makeService(messages: ParsedInboundEmail[], configured = true) {
     storage,
     audit,
     clock: fixedClock,
+    maxMessagesPerRun,
   });
   return { service, repository, storage, audit };
 }
@@ -161,6 +163,19 @@ describe('MailIngestService', () => {
     // Raw .eml de cada creado + adjunto = 3 archivos guardados.
     expect(storage.files.size).toBe(3);
     expect(audit.events.at(-1)?.action).toBe('EMAIL_INGEST_RUN');
+  });
+
+  it('respects the per-run message limit and reports hasMore', async () => {
+    const messages = [101, 102, 103].map((uid) =>
+      makeMessage({ uid, messageId: `msg-${uid}@example.com` }),
+    );
+    const { service, repository } = makeService(messages, true, 2);
+
+    const result = await service.run(actor, {});
+
+    expect(result).toMatchObject({ scanned: 2, created: 2, limit: 2, hasMore: true, lastUid: 102 });
+    expect(repository.cursor).toEqual({ uidValidity: 12345, lastUid: 102 });
+    expect(repository.created).toHaveLength(2);
   });
 
   it('rejects the run when IMAP is not configured', async () => {

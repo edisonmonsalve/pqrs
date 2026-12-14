@@ -18,6 +18,7 @@ export interface MailIngestServiceDeps {
   storage: AttachmentStorage;
   audit: AuditWriter;
   clock: Clock;
+  maxMessagesPerRun: number;
 }
 
 function safeExtension(filename: string): string {
@@ -41,6 +42,7 @@ export class MailIngestService {
   private readonly storage: AttachmentStorage;
   private readonly audit: AuditWriter;
   private readonly clock: Clock;
+  private readonly maxMessagesPerRun: number;
 
   constructor(deps: MailIngestServiceDeps) {
     this.source = deps.source;
@@ -48,6 +50,7 @@ export class MailIngestService {
     this.storage = deps.storage;
     this.audit = deps.audit;
     this.clock = deps.clock;
+    this.maxMessagesPerRun = Math.max(1, Math.trunc(deps.maxMessagesPerRun));
   }
 
   async run(actor: AuthUser, context: AuditContext): Promise<IngestRunResult> {
@@ -61,7 +64,7 @@ export class MailIngestService {
     const uidValidity = await this.source.getUidValidity();
     const sinceUid = mailbox.uidValidity === uidValidity ? mailbox.lastUid : 0;
 
-    const messages = await this.source.listNewMessages(sinceUid);
+    const messages = await this.source.listNewMessages(sinceUid, this.maxMessagesPerRun);
     messages.sort((a, b) => a.uid - b.uid);
 
     let created = 0;
@@ -87,6 +90,8 @@ export class MailIngestService {
       created,
       duplicates,
       failed,
+      limit: this.maxMessagesPerRun,
+      hasMore: messages.length >= this.maxMessagesPerRun,
       mailboxEmail: this.source.mailboxEmail,
       lastUid,
     };

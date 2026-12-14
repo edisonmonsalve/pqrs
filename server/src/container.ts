@@ -72,6 +72,7 @@ export function createContainer() {
     storage: new FsAttachmentStorage(uploadBaseDir),
     audit,
     clock: systemClock,
+    maxMessagesPerRun: env.IMAP_MAX_MESSAGES_PER_RUN,
   });
 
   return { authService, userService, caseService, mailIngestService, checkDatabase };

@@ -54,7 +54,7 @@ export class ImapFlowMailSource implements MailSource {
     }
   }
 
-  async listNewMessages(sinceUid: number): Promise<ParsedInboundEmail[]> {
+  async listNewMessages(sinceUid: number, limit?: number): Promise<ParsedInboundEmail[]> {
     const client = this.createClient();
     await client.connect();
     try {
@@ -76,6 +76,9 @@ export class ImapFlowMailSource implements MailSource {
             message.internalDate ? new Date(message.internalDate) : null,
           );
           messages.push(parsed);
+          if (limit && messages.length >= limit) {
+            break;
+          }
         }
 
         messages.sort((a, b) => a.uid - b.uid);
