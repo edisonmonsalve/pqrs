@@ -51,6 +51,37 @@ a {
   color: var(--pqr-primary);
 }
 
+/* Titulares en Archivo; el cuerpo sigue en Inter (tokens AntD). */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.ant-typography h1,
+.ant-typography h2,
+.ant-typography h3,
+.ant-typography h4,
+.ant-typography h5,
+.ant-modal-title,
+.ant-drawer-title,
+.page-title,
+.case-card__subject,
+.case-hero__subject,
+.float-nav__brand-text strong {
+  font-family:
+    'Archivo',
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
+  letter-spacing: -0.01em;
+}
+
 :focus-visible {
   outline: 3px solid var(--pqr-ring);
   outline-offset: 2px;

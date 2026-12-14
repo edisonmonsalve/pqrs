@@ -2,7 +2,8 @@ import type { ThemeConfig } from 'antd';
 
 // Tokens del sistema de diseño persistido en
 // design-system/plataforma-pqr-discol/MASTER.md (ui-ux-pro-max), adaptados a
-// la identidad vigente (ADR-008): se mantiene Inter y el azul corporativo.
+// la identidad vigente (ADR-008): cuerpo en Inter; titulares en Archivo
+// (ver regla de tipografía en styles/global.css).
 export const themeTokens = {
   background: '#F2F7F9',
   surface: '#FFFFFF',
