@@ -398,6 +398,7 @@ export class DrizzleCaseRepository implements CaseRepository {
         recipientsJson: caseResponses.recipientsJson,
         ccJson: caseResponses.ccJson,
         sentAt: caseResponses.sentAt,
+        providerMessageId: caseResponses.providerMessageId,
         failureReason: caseResponses.failureReason,
         createdAt: caseResponses.createdAt,
       })
@@ -416,6 +417,7 @@ export class DrizzleCaseRepository implements CaseRepository {
       recipients: Array.isArray(row.recipientsJson) ? (row.recipientsJson as string[]) : [],
       cc: Array.isArray(row.ccJson) ? (row.ccJson as string[]) : [],
       sentAt: row.sentAt,
+      providerMessageId: row.providerMessageId,
       failureReason: row.failureReason,
       createdAt: row.createdAt,
     }));

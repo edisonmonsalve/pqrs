@@ -19,6 +19,8 @@ import {
   CASE_STATUS_LABELS,
   CASE_TRANSITIONS,
   isClosedStatus,
+  type CaseEmailDto,
+  type CaseResponseDto,
   type CaseRisk,
   type CaseStatus,
   type TransitionCaseInput,
@@ -42,6 +44,10 @@ const RISK_COLORS: Record<CaseRisk, string> = {
   OVERDUE: 'error',
 };
 
+type ThreadItem =
+  | { kind: 'INBOUND'; key: string; date: string; email: CaseEmailDto }
+  | { kind: 'OUTBOUND'; key: string; date: string; response: CaseResponseDto };
+
 const STATUS_COLORS: Record<CaseStatus, string> = {
   RADICADA: 'blue',
   ASIGNADA: 'purple',
@@ -63,6 +69,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
   const [classifyClientId, setClassifyClientId] = useState<string | undefined>(undefined);
   const [classifyTypeId, setClassifyTypeId] = useState<string | undefined>(undefined);
   const [viewingEmailId, setViewingEmailId] = useState<string | null>(null);
+  const [viewingOutbound, setViewingOutbound] = useState<CaseEmailDto | null>(null);
 
   const detailQuery = useQuery({
     queryKey: ['case', caseId],
@@ -180,6 +187,47 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
   });
 
   const detail = detailQuery.data?.data;
+
+  const threadItems: ThreadItem[] = detail
+    ? [
+        ...detail.emails.map((email): ThreadItem => ({
+          kind: 'INBOUND',
+          key: `email-${email.id}`,
+          date: email.receivedAt ?? email.sentAt ?? '',
+          email,
+        })),
+        ...detail.responses
+          .filter((response) => response.status === 'SENT')
+          .map((response): ThreadItem => ({
+            kind: 'OUTBOUND',
+            key: `response-${response.id}`,
+            date: response.sentAt ?? response.createdAt,
+            response,
+          })),
+      ].sort((a, b) => b.date.localeCompare(a.date))
+    : [];
+
+  const pendingResponses = detail
+    ? detail.responses.filter((response) => response.status !== 'SENT')
+    : [];
+
+  const syntheticOutboundEmail = (response: CaseResponseDto): CaseEmailDto => ({
+    id: response.id,
+    direction: 'OUTBOUND',
+    fromEmail: 'Plataforma PQR',
+    fromName: response.authorName,
+    to: response.recipients,
+    cc: response.cc,
+    subject: response.subject,
+    bodyText: response.bodyText,
+    bodyHtml: null,
+    messageId: response.providerMessageId,
+    inReplyTo: detail?.emails[0]?.messageId ?? null,
+    sentAt: response.sentAt,
+    receivedAt: null,
+    attachmentCount: 0,
+    attachments: [],
+  });
   const canTransition = hasPermission('cases:transition');
   const nextStatuses = detail
     ? CASE_TRANSITIONS[detail.status].filter((status) => {
@@ -334,83 +382,97 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
           ) : null}
 
           <Divider />
-          <Typography.Title level={5}>Correos del caso</Typography.Title>
-          {detail.emails.length === 0 ? (
-            <Typography.Text type="secondary">Sin correos asociados.</Typography.Text>
+          <Typography.Title level={5}>Hilo del caso</Typography.Title>
+          {threadItems.length === 0 ? (
+            <Typography.Text type="secondary">Sin correos en el hilo.</Typography.Text>
           ) : (
             <List
-              dataSource={detail.emails}
-              renderItem={(email) => (
-                <List.Item
-                  actions={
-                    email.attachmentCount > 0
-                      ? [<Tag key="att">{`${email.attachmentCount} adjunto(s)`}</Tag>]
-                      : undefined
-                  }
-                >
-                  <List.Item.Meta
-                    title={
-                      <Button
-                        type="link"
-                        size="small"
-                        style={{ paddingLeft: 0 }}
-                        onClick={() => setViewingEmailId(email.id)}
-                      >
-                        {email.subject}
-                      </Button>
+              dataSource={threadItems}
+              renderItem={(item) => {
+                const email =
+                  item.kind === 'INBOUND' ? item.email : syntheticOutboundEmail(item.response);
+                return (
+                  <List.Item
+                    actions={
+                      email.attachmentCount > 0
+                        ? [<Tag key="att">{`${email.attachmentCount} adjunto(s)`}</Tag>]
+                        : undefined
                     }
-                    description={`${email.fromName ? `${email.fromName} · ` : ''}${email.fromEmail} · ${formatDateTime(email.receivedAt ?? email.sentAt)}`}
-                  />
-                  <Typography.Paragraph
-                    style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}
-                    ellipsis={{ rows: 4, expandable: true, symbol: 'ver más' }}
                   >
-                    {email.bodyText ?? '(sin texto)'}
-                  </Typography.Paragraph>
-                  {email.attachments.length > 0 ? (
-                    <Space direction="vertical" style={{ width: '100%', marginTop: 8 }}>
-                      {email.attachments.map((attachment) => (
-                        <Button
-                          key={attachment.id}
-                          type="link"
-                          size="small"
-                          icon={<PaperClipOutlined />}
-                          style={{ paddingLeft: 0 }}
-                          onClick={() => {
-                            casesApi
-                              .downloadAttachment(
-                                detail.id,
-                                email.id,
-                                attachment.id,
-                                attachment.filename,
-                              )
-                              .catch((caught: unknown) => {
-                                message.error(
-                                  caught instanceof ApiError
-                                    ? caught.message
-                                    : 'No se pudo descargar el adjunto',
-                                );
-                              });
-                          }}
-                        >
-                          {attachment.filename} ({formatBytes(attachment.sizeBytes)})
-                          <DownloadOutlined style={{ marginLeft: 4 }} />
-                        </Button>
-                      ))}
-                    </Space>
-                  ) : null}
-                </List.Item>
-              )}
+                    <List.Item.Meta
+                      title={
+                        <Space>
+                          <Tag color={item.kind === 'INBOUND' ? 'blue' : 'success'}>
+                            {item.kind === 'INBOUND' ? 'Entrante' : 'Enviada'}
+                          </Tag>
+                          <Button
+                            type="link"
+                            size="small"
+                            style={{ paddingLeft: 0 }}
+                            onClick={() => {
+                              if (item.kind === 'INBOUND') setViewingEmailId(email.id);
+                              else setViewingOutbound(email);
+                            }}
+                          >
+                            {email.subject}
+                          </Button>
+                        </Space>
+                      }
+                      description={`${email.fromName ? `${email.fromName} · ` : ''}${email.fromEmail} · ${formatDateTime(email.receivedAt ?? email.sentAt)}`}
+                    />
+                    <Typography.Paragraph
+                      style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}
+                      ellipsis={{ rows: 4, expandable: true, symbol: 'ver más' }}
+                    >
+                      {email.bodyText ?? '(sin texto)'}
+                    </Typography.Paragraph>
+                    {email.attachments.length > 0 ? (
+                      <Space direction="vertical" style={{ width: '100%', marginTop: 8 }}>
+                        {email.attachments.map((attachment) => (
+                          <Button
+                            key={attachment.id}
+                            type="link"
+                            size="small"
+                            icon={<PaperClipOutlined />}
+                            style={{ paddingLeft: 0 }}
+                            onClick={() => {
+                              casesApi
+                                .downloadAttachment(
+                                  detail.id,
+                                  email.id,
+                                  attachment.id,
+                                  attachment.filename,
+                                )
+                                .catch((caught: unknown) => {
+                                  message.error(
+                                    caught instanceof ApiError
+                                      ? caught.message
+                                      : 'No se pudo descargar el adjunto',
+                                  );
+                                });
+                            }}
+                          >
+                            {attachment.filename} ({formatBytes(attachment.sizeBytes)})
+                            <DownloadOutlined style={{ marginLeft: 4 }} />
+                          </Button>
+                        ))}
+                      </Space>
+                    ) : null}
+                  </List.Item>
+                );
+              }}
             />
           )}
 
           <Divider />
-          <Typography.Title level={5}>Respuestas registradas</Typography.Title>
-          {detail.responses.length === 0 ? (
-            <Typography.Text type="secondary">Aún no hay respuestas registradas.</Typography.Text>
+          <Typography.Title level={5}>Respuestas (borradores y fallidas)</Typography.Title>
+          {pendingResponses.length === 0 ? (
+            <Typography.Text type="secondary">
+              No hay borradores ni respuestas fallidas.
+            </Typography.Text>
           ) : (
             <List
-              dataSource={detail.responses}
+              dataSource={pendingResponses}
               renderItem={(response) => (
                 <List.Item
                   actions={
@@ -556,8 +618,11 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
 
           <EmailViewerModal
             caseId={detail.id}
-            email={detail.emails.find((email) => email.id === viewingEmailId) ?? null}
-            onClose={() => setViewingEmailId(null)}
+            email={detail.emails.find((email) => email.id === viewingEmailId) ?? viewingOutbound}
+            onClose={() => {
+              setViewingEmailId(null);
+              setViewingOutbound(null);
+            }}
           />
         </div>
       )}

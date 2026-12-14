@@ -109,15 +109,17 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
                 <DownloadOutlined style={{ marginLeft: 4 }} />
               </Button>
             ))}
-            <Button
-              size="small"
-              icon={<DownloadOutlined />}
-              onClick={() => {
-                casesApi.downloadRawEmail(caseId, email.id).catch(handleDownloadError);
-              }}
-            >
-              Descargar correo original (.eml)
-            </Button>
+            {email.direction === 'INBOUND' ? (
+              <Button
+                size="small"
+                icon={<DownloadOutlined />}
+                onClick={() => {
+                  casesApi.downloadRawEmail(caseId, email.id).catch(handleDownloadError);
+                }}
+              >
+                Descargar correo original (.eml)
+              </Button>
+            ) : null}
           </Space>
         </div>
       ) : null}

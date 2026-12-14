@@ -240,6 +240,7 @@ export interface CaseResponseDto {
   recipients: string[];
   cc: string[];
   sentAt: string | null;
+  providerMessageId: string | null;
   failureReason: string | null;
   createdAt: string;
 }

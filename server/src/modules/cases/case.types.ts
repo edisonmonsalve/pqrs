@@ -124,6 +124,7 @@ export interface CaseResponseRecord {
   recipients: string[];
   cc: string[];
   sentAt: Date | null;
+  providerMessageId: string | null;
   failureReason: string | null;
   createdAt: Date;
 }

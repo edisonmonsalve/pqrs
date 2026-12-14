@@ -224,6 +224,7 @@ class FakeCases implements CaseRepository {
       recipients: data.recipients,
       cc: data.cc,
       sentAt: null,
+      providerMessageId: null,
       failureReason: null,
       createdAt: data.at,
     };
@@ -235,6 +236,7 @@ class FakeCases implements CaseRepository {
     if (!record) throw new Error('Respuesta inexistente en la prueba');
     record.status = 'SENT';
     record.sentAt = data.at;
+    record.providerMessageId = data.providerMessageId;
     record.failureReason = null;
     this.lastMessageId = data.providerMessageId;
     this.pushEvent(data.caseId, 'RESPONSE_SENT', data.actorUserId, data.at);

@@ -61,6 +61,7 @@ function toResponseDto(response: CaseResponseRecord): CaseResponseDto {
     recipients: response.recipients,
     cc: response.cc,
     sentAt: response.sentAt?.toISOString() ?? null,
+    providerMessageId: response.providerMessageId,
     failureReason: response.failureReason,
     createdAt: response.createdAt.toISOString(),
   };
