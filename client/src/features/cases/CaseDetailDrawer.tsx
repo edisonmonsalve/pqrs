@@ -331,6 +331,36 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
           ) : null}
 
           <Divider />
+          <Typography.Title level={5}>Correos del caso</Typography.Title>
+          {detail.emails.length === 0 ? (
+            <Typography.Text type="secondary">Sin correos asociados.</Typography.Text>
+          ) : (
+            <List
+              dataSource={detail.emails}
+              renderItem={(email) => (
+                <List.Item
+                  actions={
+                    email.attachmentCount > 0
+                      ? [<Tag key="att">{`${email.attachmentCount} adjunto(s)`}</Tag>]
+                      : undefined
+                  }
+                >
+                  <List.Item.Meta
+                    title={email.subject}
+                    description={`${email.fromName ? `${email.fromName} · ` : ''}${email.fromEmail} · ${formatDateTime(email.receivedAt ?? email.sentAt)}`}
+                  />
+                  <Typography.Paragraph
+                    style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}
+                    ellipsis={{ rows: 4, expandable: true, symbol: 'ver más' }}
+                  >
+                    {email.bodyText ?? '(sin texto)'}
+                  </Typography.Paragraph>
+                </List.Item>
+              )}
+            />
+          )}
+
+          <Divider />
           <Typography.Title level={5}>Respuestas registradas</Typography.Title>
           {detail.responses.length === 0 ? (
             <Typography.Text type="secondary">Aún no hay respuestas registradas.</Typography.Text>

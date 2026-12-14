@@ -45,6 +45,7 @@ export interface MailboxRecord {
 }
 
 export interface NewIngestedCaseData {
+  emailId: string;
   caseId: string;
   mailboxId: string;
   subject: string;
@@ -78,7 +79,9 @@ export interface NewIngestedCaseData {
 export interface MailIngestRepository {
   ensureMailbox(email: string): Promise<MailboxRecord>;
   messageExists(mailboxId: string, messageIdHash: string): Promise<boolean>;
+  findCaseIdByAnyMessageId(messageIds: string[]): Promise<string | null>;
   createIngestedCase(data: NewIngestedCaseData): Promise<string>;
+  attachEmailToCase(data: NewIngestedCaseData): Promise<void>;
   updateCursor(
     mailboxId: string,
     uidValidity: number,
@@ -90,6 +93,7 @@ export interface MailIngestRepository {
 export interface IngestRunResult {
   scanned: number;
   created: number;
+  attached: number;
   duplicates: number;
   failed: number;
   /** Tope de mensajes procesados en esta corrida. */

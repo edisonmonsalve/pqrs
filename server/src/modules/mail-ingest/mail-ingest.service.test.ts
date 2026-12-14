@@ -92,6 +92,21 @@ class FakeRepository implements MailIngestRepository {
     return data.caseId;
   }
 
+  readonly threadMap = new Map<string, string>();
+  readonly attached: NewIngestedCaseData[] = [];
+
+  async findCaseIdByAnyMessageId(messageIds: string[]): Promise<string | null> {
+    for (const id of messageIds) {
+      const found = this.threadMap.get(id);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  async attachEmailToCase(data: NewIngestedCaseData): Promise<void> {
+    this.attached.push(data);
+  }
+
   async updateCursor(_mailboxId: string, uidValidity: number, lastUid: number): Promise<void> {
     this.cursor = { uidValidity, lastUid };
   }
@@ -176,6 +191,29 @@ describe('MailIngestService', () => {
     expect(result).toMatchObject({ scanned: 2, created: 2, limit: 2, hasMore: true, lastUid: 102 });
     expect(repository.cursor).toEqual({ uidValidity: 12345, lastUid: 102 });
     expect(repository.created).toHaveLength(2);
+  });
+
+  it('attaches a reply to the existing case thread instead of creating a new case', async () => {
+    const EXISTING_CASE_ID = '77777777-7777-4777-8777-777777777777';
+    const reply = makeMessage({
+      uid: 104,
+      messageId: 'reply-1@example.com',
+      subject: 'Re: Solicitud de prueba',
+      inReplyTo: '<root@example.com>',
+      references: '<root@example.com>',
+    });
+    const { service, repository, storage } = makeService([reply]);
+    repository.threadMap.set('<root@example.com>', EXISTING_CASE_ID);
+
+    const result = await service.run(actor, {});
+
+    expect(result).toMatchObject({ scanned: 1, created: 0, attached: 1, duplicates: 0 });
+    expect(repository.created).toHaveLength(0);
+    expect(repository.attached).toHaveLength(1);
+    expect(repository.attached[0]?.caseId).toBe(EXISTING_CASE_ID);
+    expect([...storage.files.keys()].every((key) => key.startsWith(`${EXISTING_CASE_ID}/`))).toBe(
+      true,
+    );
   });
 
   it('rejects the run when IMAP is not configured', async () => {

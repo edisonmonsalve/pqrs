@@ -244,11 +244,24 @@ export interface CaseResponseDto {
   createdAt: string;
 }
 
+export interface CaseEmailDto {
+  id: string;
+  direction: 'INBOUND' | 'OUTBOUND';
+  fromEmail: string;
+  fromName: string | null;
+  subject: string;
+  bodyText: string | null;
+  sentAt: string | null;
+  receivedAt: string | null;
+  attachmentCount: number;
+}
+
 export interface CaseDetailDto extends CaseDto {
   events: CaseEventDto[];
   notes: CaseNoteDto[];
   assignments: CaseAssignmentDto[];
   responses: CaseResponseDto[];
+  emails: CaseEmailDto[];
 }
 
 export interface AlertRunDto {

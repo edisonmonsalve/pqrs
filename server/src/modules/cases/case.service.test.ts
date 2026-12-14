@@ -10,6 +10,7 @@ import type {
   CaseEventRecord,
   CaseNoteRecord,
   CaseRecord,
+  CaseEmailRecord,
   CaseRepository,
   CaseResponseRecord,
   ClassifyCaseData,
@@ -253,6 +254,10 @@ class FakeCases implements CaseRepository {
 
   async listResponses(): Promise<CaseResponseRecord[]> {
     return this.responses;
+  }
+
+  async listEmails(): Promise<CaseEmailRecord[]> {
+    return [];
   }
 
   async countSentResponses(): Promise<number> {

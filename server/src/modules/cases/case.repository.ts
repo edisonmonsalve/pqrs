@@ -19,12 +19,14 @@ import { alias } from 'drizzle-orm/mysql-core';
 import type { Database } from '../../infra/db/client.js';
 import {
   alerts,
+  attachments,
   caseAssignments,
   caseEvents,
   caseNotes,
   caseResponses,
   cases,
   clients,
+  emailMessages,
   holidays,
   notifications,
   pqrTypes,
@@ -40,6 +42,7 @@ import type {
   CaseAssignmentRecord,
   CaseEventRecord,
   CaseNoteRecord,
+  CaseEmailRecord,
   CaseRecord,
   CaseRepository,
   CaseResponseRecord,
@@ -423,6 +426,39 @@ export class DrizzleCaseRepository implements CaseRepository {
       .from(caseResponses)
       .where(and(eq(caseResponses.caseId, caseId), eq(caseResponses.status, 'SENT')));
     return rows[0]?.value ?? 0;
+  }
+
+  async listEmails(caseId: string): Promise<CaseEmailRecord[]> {
+    const rows = await this.db
+      .select({
+        id: emailMessages.id,
+        direction: emailMessages.direction,
+        fromEmail: emailMessages.fromEmail,
+        fromName: emailMessages.fromName,
+        subject: emailMessages.subject,
+        bodyText: emailMessages.bodyText,
+        sentAt: emailMessages.sentAt,
+        receivedAt: emailMessages.receivedAt,
+      })
+      .from(emailMessages)
+      .where(eq(emailMessages.caseId, caseId))
+      .orderBy(asc(emailMessages.createdAt));
+
+    if (rows.length === 0) return [];
+
+    const countRows = await this.db
+      .select({ emailMessageId: attachments.emailMessageId, value: count() })
+      .from(attachments)
+      .where(
+        inArray(
+          attachments.emailMessageId,
+          rows.map((row) => row.id),
+        ),
+      )
+      .groupBy(attachments.emailMessageId);
+    const counts = new Map(countRows.map((row) => [row.emailMessageId, row.value]));
+
+    return rows.map((row) => ({ ...row, attachmentCount: counts.get(row.id) ?? 0 }));
   }
 
   async listOpenCases(): Promise<CaseRecord[]> {

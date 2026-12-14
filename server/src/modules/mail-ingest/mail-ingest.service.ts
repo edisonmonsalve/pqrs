@@ -68,6 +68,7 @@ export class MailIngestService {
     messages.sort((a, b) => a.uid - b.uid);
 
     let created = 0;
+    let attached = 0;
     let duplicates = 0;
     let failed = 0;
     let lastUid = mailbox.lastUid;
@@ -76,6 +77,7 @@ export class MailIngestService {
       try {
         const outcome = await this.ingestMessage(message, mailbox.id, actor, context);
         if (outcome === 'created') created += 1;
+        else if (outcome === 'attached') attached += 1;
         else duplicates += 1;
         lastUid = Math.max(lastUid, message.uid);
         await this.repository.updateCursor(mailbox.id, uidValidity, lastUid, this.clock.now());
@@ -88,6 +90,7 @@ export class MailIngestService {
     const result: IngestRunResult = {
       scanned: messages.length,
       created,
+      attached,
       duplicates,
       failed,
       limit: this.maxMessagesPerRun,
@@ -114,7 +117,7 @@ export class MailIngestService {
     mailboxId: string,
     actor: AuthUser,
     context: AuditContext,
-  ): Promise<'created' | 'duplicate'> {
+  ): Promise<'created' | 'attached' | 'duplicate'> {
     const fingerprint = sha256Hex(
       [
         message.fromEmail,
@@ -129,7 +132,18 @@ export class MailIngestService {
       return 'duplicate';
     }
 
-    const caseId = randomUUID();
+    // Hilo: si el correo responde a un caso conocido (In-Reply-To/References
+    // contra último mensaje, raíz, correos previos o respuestas enviadas),
+    // se adjunta a ese caso en vez de crear uno nuevo.
+    const candidateIds = [
+      message.inReplyTo,
+      ...(message.references ? message.references.split(/\s+/) : []),
+    ].filter((value): value is string => Boolean(value?.trim()));
+    const existingCaseId = candidateIds.length
+      ? await this.repository.findCaseIdByAnyMessageId(candidateIds)
+      : null;
+
+    const caseId = existingCaseId ?? randomUUID();
     const subject = message.subject?.trim() ? message.subject.trim() : '(Sin asunto)';
     const receivedAt =
       validDateOrNull(message.internalDate) ??
@@ -155,7 +169,8 @@ export class MailIngestService {
       });
     }
 
-    await this.repository.createIngestedCase({
+    const data: Parameters<MailIngestRepository['createIngestedCase']>[0] = {
+      emailId: randomUUID(),
       caseId,
       mailboxId,
       subject: subject.slice(0, 500),
@@ -177,8 +192,14 @@ export class MailIngestService {
       actorUserId: actor.id,
       actorRole: actor.role,
       context,
-    });
+    };
 
+    if (existingCaseId) {
+      await this.repository.attachEmailToCase(data);
+      return 'attached';
+    }
+
+    await this.repository.createIngestedCase(data);
     return 'created';
   }
 }

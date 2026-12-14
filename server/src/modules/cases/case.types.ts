@@ -48,6 +48,18 @@ export interface CaseNoteRecord {
   createdAt: Date;
 }
 
+export interface CaseEmailRecord {
+  id: string;
+  direction: 'INBOUND' | 'OUTBOUND';
+  fromEmail: string;
+  fromName: string | null;
+  subject: string;
+  bodyText: string | null;
+  sentAt: Date | null;
+  receivedAt: Date | null;
+  attachmentCount: number;
+}
+
 export interface CaseAssignmentRecord {
   id: string;
   assigneeId: string;
@@ -239,6 +251,7 @@ export interface CaseRepository {
   markResponseFailed(data: MarkResponseFailedData): Promise<void>;
   getThreadHeaders(caseId: string): Promise<ThreadHeaders>;
   listResponses(caseId: string): Promise<CaseResponseRecord[]>;
+  listEmails(caseId: string): Promise<CaseEmailRecord[]>;
   countSentResponses(caseId: string): Promise<number>;
   listOpenCases(): Promise<CaseRecord[]>;
   createAlertIfAbsent(data: CreateAlertData): Promise<boolean>;

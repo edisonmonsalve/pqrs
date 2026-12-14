@@ -195,11 +195,12 @@ export class CaseService {
       throw notFound('Caso no encontrado');
     }
 
-    const [events, notes, assignments, responses] = await Promise.all([
+    const [events, notes, assignments, responses, emails] = await Promise.all([
       this.cases.listEvents(id),
       this.cases.listNotes(id),
       this.cases.listAssignments(id),
       this.cases.listResponses(id),
+      this.cases.listEmails(id),
     ]);
     const holidays = await this.holidaysForYears([
       record.receivedAt.getUTCFullYear(),
@@ -236,6 +237,17 @@ export class CaseService {
         unassignedAt: assignment.unassignedAt?.toISOString() ?? null,
       })),
       responses: responses.map(toResponseDto),
+      emails: emails.map((email) => ({
+        id: email.id,
+        direction: email.direction,
+        fromEmail: email.fromEmail,
+        fromName: email.fromName,
+        subject: email.subject,
+        bodyText: email.bodyText,
+        sentAt: email.sentAt?.toISOString() ?? null,
+        receivedAt: email.receivedAt?.toISOString() ?? null,
+        attachmentCount: email.attachmentCount,
+      })),
     };
   }
 
