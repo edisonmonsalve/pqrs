@@ -12,7 +12,7 @@ export const themeTokens = {
   text: '#F1F5F9',
   textStrong: '#FFFFFF',
   textSecondary: '#94A3B8',
-  primary: '#A3E635',
+  primary: '#84CC16',
   navy: '#070D1B',
   navySoft: '#16233A',
   successBg: 'rgba(74, 222, 128, 0.14)',

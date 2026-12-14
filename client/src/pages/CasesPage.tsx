@@ -145,7 +145,7 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
                   width: 24,
                   height: 24,
                   borderRadius: 999,
-                  background: '#A3E635',
+                  background: '#84CC16',
                   color: '#0B1220',
                   fontSize: 11,
                   fontWeight: 700,
@@ -251,7 +251,7 @@ export function CasesPage() {
           <Statistic
             title="Por clasificar"
             value={pendingCountQuery.data?.meta.total ?? 0}
-            valueStyle={{ color: '#A3E635' }}
+            valueStyle={{ color: '#84CC16' }}
           />
         </Card>
         <Card className="stat-card">

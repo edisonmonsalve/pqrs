@@ -1053,3 +1053,114 @@ body {
 .email-viewer__band {
   background: linear-gradient(120deg, #070d1b, #1a2e05 68%, #164e63 130%);
 }
+
+/* ------------------------- Dark premium mate (v3.1: sin brillo) -------- */
+
+:root {
+  --pqr-primary: #84cc16;
+  --pqr-ring: rgba(132, 204, 22, 0.35);
+}
+
+body {
+  background:
+    radial-gradient(760px 420px at 94% -8%, rgba(132, 204, 22, 0.05), transparent 65%),
+    radial-gradient(680px 460px at -10% 108%, rgba(56, 189, 248, 0.045), transparent 65%),
+    var(--pqr-bg);
+}
+
+.page-title::after {
+  background: #65a30d;
+}
+
+.login-brand {
+  background:
+    radial-gradient(circle at 85% 12%, rgba(132, 204, 22, 0.14), transparent 42%),
+    linear-gradient(160deg, #070d1b 0%, #101a2e 100%);
+}
+
+.login-brand__list li::before {
+  background: #84cc16;
+}
+
+.float-nav {
+  background: rgba(13, 22, 38, 0.94);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.float-nav__logo {
+  background: #65a30d;
+  box-shadow: none;
+}
+
+.float-nav__brand-text span {
+  color: #84cc16;
+}
+
+.float-nav__link:hover {
+  background: rgba(132, 204, 22, 0.1);
+  color: #d9f99d;
+}
+
+.float-nav__link--active {
+  background: #84cc16;
+  box-shadow: none;
+}
+
+.stat-card {
+  background: #0d1626 !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22) !important;
+}
+
+.stat-card::before {
+  height: 3px;
+  background: rgba(132, 204, 22, 0.55);
+}
+
+.cases-filters {
+  background: #0d1626;
+}
+
+.case-card {
+  background: #0d1626;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+
+.case-card:hover {
+  border-color: rgba(132, 204, 22, 0.35);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+}
+
+.case-card--ok .case-card__rail {
+  background: #65a30d;
+}
+
+.case-card__chip {
+  background: rgba(132, 204, 22, 0.1);
+  color: #bef264;
+}
+
+.case-card__progress-bar {
+  background: #84cc16;
+}
+
+.cases-pager {
+  background: #0d1626;
+}
+
+.case-hero {
+  background: #0d1626;
+  border-bottom: 1px solid rgba(132, 204, 22, 0.25);
+}
+
+.thread-item--inbound::after {
+  background: #38bdf8;
+}
+
+.thread-item--outbound::after {
+  background: #84cc16;
+}
+
+.email-viewer__band {
+  background: #0d1626;
+  border: 1px solid rgba(132, 204, 22, 0.22);
+}
