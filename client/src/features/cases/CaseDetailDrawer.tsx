@@ -26,6 +26,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useAuth } from '../../app/AuthProvider';
+import { EmailViewerModal } from './EmailViewerModal';
 import { casesApi } from '../../shared/api/cases.api';
 import { ApiError } from '../../shared/api/http';
 import { formatBytes, formatDateTime } from '../../shared/utils/format';
@@ -61,6 +62,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
   const [responseRecipients, setResponseRecipients] = useState('');
   const [classifyClientId, setClassifyClientId] = useState<string | undefined>(undefined);
   const [classifyTypeId, setClassifyTypeId] = useState<string | undefined>(undefined);
+  const [viewingEmailId, setViewingEmailId] = useState<string | null>(null);
 
   const detailQuery = useQuery({
     queryKey: ['case', caseId],
@@ -347,7 +349,16 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
                   }
                 >
                   <List.Item.Meta
-                    title={email.subject}
+                    title={
+                      <Button
+                        type="link"
+                        size="small"
+                        style={{ paddingLeft: 0 }}
+                        onClick={() => setViewingEmailId(email.id)}
+                      >
+                        {email.subject}
+                      </Button>
+                    }
                     description={`${email.fromName ? `${email.fromName} · ` : ''}${email.fromEmail} · ${formatDateTime(email.receivedAt ?? email.sentAt)}`}
                   />
                   <Typography.Paragraph
@@ -541,6 +552,12 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
                 />
               </List.Item>
             )}
+          />
+
+          <EmailViewerModal
+            caseId={detail.id}
+            email={detail.emails.find((email) => email.id === viewingEmailId) ?? null}
+            onClose={() => setViewingEmailId(null)}
           />
         </div>
       )}
