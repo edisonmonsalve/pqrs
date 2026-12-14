@@ -1,6 +1,6 @@
 import { DownloadOutlined, PaperClipOutlined } from '@ant-design/icons';
 import type { CaseEmailDto } from '@pqr/shared';
-import { App as AntdApp, Button, Descriptions, Modal, Space, Tabs, Typography } from 'antd';
+import { App as AntdApp, Button, Descriptions, Modal, Space, Tabs, Tag, Typography } from 'antd';
 import DOMPurify from 'dompurify';
 import { useMemo } from 'react';
 import { casesApi } from '../../shared/api/cases.api';
@@ -36,6 +36,15 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
     >
       {email && caseId ? (
         <div>
+          <div className="email-viewer__band">
+            <span>
+              {email.fromName ? `${email.fromName} · ` : ''}
+              {email.fromEmail}
+            </span>
+            <Tag color={email.direction === 'INBOUND' ? 'blue' : 'success'}>
+              {email.direction === 'INBOUND' ? 'Entrante' : 'Enviada'}
+            </Tag>
+          </div>
           <Descriptions bordered size="small" column={2} style={{ marginBottom: 16 }}>
             <Descriptions.Item label="De">
               {email.fromName ? `${email.fromName} · ` : ''}

@@ -239,7 +239,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
 
   return (
     <Drawer
-      title={detail ? `Caso ${detail.radicado ?? ''}`.trim() : 'Detalle del caso'}
+      title="Detalle del caso"
       open={caseId !== null}
       onClose={onClose}
       width={640}
@@ -250,6 +250,19 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
         <Empty description="No se pudo cargar el detalle del caso" />
       ) : !detail ? null : (
         <div>
+          <div className="case-hero">
+            <div className="case-hero__radicado">{detail.radicado ?? 'Sin radicar'}</div>
+            <div className="case-hero__subject">{detail.subject}</div>
+            <Space style={{ marginTop: 10 }}>
+              <Tag color={STATUS_COLORS[detail.status]}>{CASE_STATUS_LABELS[detail.status]}</Tag>
+              {detail.risk ? (
+                <Tag color={RISK_COLORS[detail.risk]}>{CASE_RISK_LABELS[detail.risk]}</Tag>
+              ) : null}
+              {detail.classificationStatus === 'PENDING' ? (
+                <Tag color="warning">Por clasificar</Tag>
+              ) : null}
+            </Space>
+          </div>
           <Descriptions bordered size="small" column={2}>
             <Descriptions.Item label="Estado">
               <Tag color={STATUS_COLORS[detail.status]}>{CASE_STATUS_LABELS[detail.status]}</Tag>
@@ -393,6 +406,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
                   item.kind === 'INBOUND' ? item.email : syntheticOutboundEmail(item.response);
                 return (
                   <List.Item
+                    className={`thread-item thread-item--${item.kind.toLowerCase()}`}
                     actions={
                       email.attachmentCount > 0
                         ? [<Tag key="att">{`${email.attachmentCount} adjunto(s)`}</Tag>]

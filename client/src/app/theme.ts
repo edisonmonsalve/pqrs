@@ -4,16 +4,16 @@ import type { ThemeConfig } from 'antd';
 // design-system/plataforma-pqr-discol/MASTER.md (ui-ux-pro-max), adaptados a
 // la identidad vigente (ADR-008): se mantiene Inter y el azul corporativo.
 export const themeTokens = {
-  background: '#F8FAFC',
+  background: '#F2F7F9',
   surface: '#FFFFFF',
   border: '#E2E8F0',
   tableHeader: '#F1F5F9',
   text: '#0F172A',
   textStrong: '#020617',
   textSecondary: '#475569',
-  primary: '#0369A1',
-  navy: '#0F172A',
-  navySoft: '#1E293B',
+  primary: '#0D9488',
+  navy: '#0B1220',
+  navySoft: '#16233A',
   successBg: '#DCFCE7',
   successText: '#166534',
   warningBg: '#FEF3C7',
@@ -38,8 +38,8 @@ export const antdTheme: ThemeConfig = {
     colorBorder: themeTokens.border,
     colorBorderSecondary: themeTokens.border,
     colorFillAlter: '#F8FAFC',
-    borderRadius: 10,
-    borderRadiusLG: 14,
+    borderRadius: 12,
+    borderRadiusLG: 16,
     controlHeight: 44,
     fontFamily:
       "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
