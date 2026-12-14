@@ -17,7 +17,7 @@ import type {
   PqrTypeDto,
   TransitionCaseInput,
 } from '@pqr/shared';
-import { apiRequest } from './http';
+import { apiDownload, apiRequest } from './http';
 
 export interface ListCasesParams {
   page: number;
@@ -103,6 +103,17 @@ export const casesApi = {
       method: 'POST',
       body: input,
     });
+  },
+
+  downloadAttachment(caseId: string, emailId: string, attachmentId: string, filename: string) {
+    return apiDownload(
+      `/cases/${caseId}/emails/${emailId}/attachments/${attachmentId}/download`,
+      filename,
+    );
+  },
+
+  downloadRawEmail(caseId: string, emailId: string, filename = 'correo-original.eml') {
+    return apiDownload(`/cases/${caseId}/emails/${emailId}/raw`, filename);
   },
 
   assignableUsers() {

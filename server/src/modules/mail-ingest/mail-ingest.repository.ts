@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
@@ -25,6 +25,15 @@ export class FsAttachmentStorage implements AttachmentStorage {
     const target = resolve(this.baseDir, storageKey);
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, content);
+  }
+
+  async read(storageKey: string): Promise<Buffer> {
+    const target = resolve(this.baseDir, storageKey);
+    // storageKey proviene de la BD (generado por el servidor); se confina a baseDir.
+    if (!target.startsWith(resolve(this.baseDir))) {
+      throw new Error('Ruta de archivo inválida');
+    }
+    return readFile(target);
   }
 }
 

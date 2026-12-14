@@ -117,6 +117,11 @@ class FakeStorage implements AttachmentStorage {
   async save(storageKey: string, content: Buffer): Promise<void> {
     this.files.set(storageKey, content);
   }
+  async read(storageKey: string): Promise<Buffer> {
+    const content = this.files.get(storageKey);
+    if (!content) throw new Error('Archivo no encontrado en la prueba');
+    return content;
+  }
 }
 
 class FakeAudit implements AuditWriter {

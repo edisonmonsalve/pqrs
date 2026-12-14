@@ -260,6 +260,30 @@ class FakeCases implements CaseRepository {
     return [];
   }
 
+  readonly storedFiles = new Map<
+    string,
+    { filename: string; contentType: string; storageKey: string }
+  >();
+  readonly rawFiles = new Map<
+    string,
+    { filename: string; contentType: string; storageKey: string }
+  >();
+
+  async findAttachment(
+    caseId: string,
+    emailId: string,
+    attachmentId: string,
+  ): Promise<{ filename: string; contentType: string; storageKey: string } | null> {
+    return this.storedFiles.get(`${caseId}|${emailId}|${attachmentId}`) ?? null;
+  }
+
+  async findRawEmail(
+    caseId: string,
+    emailId: string,
+  ): Promise<{ filename: string; contentType: string; storageKey: string } | null> {
+    return this.rawFiles.get(`${caseId}|${emailId}`) ?? null;
+  }
+
   async countSentResponses(): Promise<number> {
     return this.responses.filter((response) => response.status === 'SENT').length;
   }
@@ -379,11 +403,30 @@ class FakeMailer implements Mailer {
   }
 }
 
+class FakeFiles {
+  readonly files = new Map<string, Buffer>();
+  async save(storageKey: string, content: Buffer): Promise<void> {
+    this.files.set(storageKey, content);
+  }
+  async read(storageKey: string): Promise<Buffer> {
+    const content = this.files.get(storageKey);
+    if (!content) throw new Error('Archivo no encontrado en la prueba');
+    return content;
+  }
+}
+
 function makeService(mailer: FakeMailer = new FakeMailer()) {
   const repository = new FakeCases();
   const audit = new FakeAudit();
-  const service = new CaseService({ cases: repository, audit, clock: fixedClock, mailer });
-  return { service, repository, audit, mailer };
+  const files = new FakeFiles();
+  const service = new CaseService({
+    cases: repository,
+    audit,
+    clock: fixedClock,
+    mailer,
+    files,
+  });
+  return { service, repository, audit, mailer, files };
 }
 
 async function createSampleCase(service: CaseService) {
@@ -655,6 +698,27 @@ describe('CaseService', () => {
     const second = await service.generateAlerts(coordinator, {});
     expect(second.created).toBe(0);
     expect(second.skipped).toBe(1);
+  });
+
+  it('downloads an attachment only when it belongs to the case email', async () => {
+    const { service, repository, files } = makeService();
+    const created = await createSampleCase(service);
+    const emailId = 'email-1';
+    const attachmentId = 'att-1';
+    repository.storedFiles.set(`${created.id}|${emailId}|${attachmentId}`, {
+      filename: 'factura.pdf',
+      contentType: 'application/pdf',
+      storageKey: 'key-1',
+    });
+    files.files.set('key-1', Buffer.from('pdf-bytes'));
+
+    const download = await service.downloadAttachment(created.id, emailId, attachmentId);
+    expect(download.filename).toBe('factura.pdf');
+    expect(download.content.toString()).toBe('pdf-bytes');
+
+    await expect(
+      service.downloadAttachment(created.id, emailId, 'otra-cosa'),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
   it('formats radicados with the configured template', () => {

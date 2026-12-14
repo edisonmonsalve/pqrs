@@ -1,3 +1,4 @@
+import { DownloadOutlined, PaperClipOutlined } from '@ant-design/icons';
 import {
   App as AntdApp,
   Button,
@@ -27,7 +28,7 @@ import { useState } from 'react';
 import { useAuth } from '../../app/AuthProvider';
 import { casesApi } from '../../shared/api/cases.api';
 import { ApiError } from '../../shared/api/http';
-import { formatDateTime } from '../../shared/utils/format';
+import { formatBytes, formatDateTime } from '../../shared/utils/format';
 
 interface CaseDetailDrawerProps {
   caseId: string | null;
@@ -355,6 +356,38 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
                   >
                     {email.bodyText ?? '(sin texto)'}
                   </Typography.Paragraph>
+                  {email.attachments.length > 0 ? (
+                    <Space direction="vertical" style={{ width: '100%', marginTop: 8 }}>
+                      {email.attachments.map((attachment) => (
+                        <Button
+                          key={attachment.id}
+                          type="link"
+                          size="small"
+                          icon={<PaperClipOutlined />}
+                          style={{ paddingLeft: 0 }}
+                          onClick={() => {
+                            casesApi
+                              .downloadAttachment(
+                                detail.id,
+                                email.id,
+                                attachment.id,
+                                attachment.filename,
+                              )
+                              .catch((caught: unknown) => {
+                                message.error(
+                                  caught instanceof ApiError
+                                    ? caught.message
+                                    : 'No se pudo descargar el adjunto',
+                                );
+                              });
+                          }}
+                        >
+                          {attachment.filename} ({formatBytes(attachment.sizeBytes)})
+                          <DownloadOutlined style={{ marginLeft: 4 }} />
+                        </Button>
+                      ))}
+                    </Space>
+                  ) : null}
                 </List.Item>
               )}
             />

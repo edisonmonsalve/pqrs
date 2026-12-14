@@ -244,16 +244,29 @@ export interface CaseResponseDto {
   createdAt: string;
 }
 
+export interface CaseAttachmentDto {
+  id: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
 export interface CaseEmailDto {
   id: string;
   direction: 'INBOUND' | 'OUTBOUND';
   fromEmail: string;
   fromName: string | null;
+  to: string[];
+  cc: string[];
   subject: string;
   bodyText: string | null;
+  bodyHtml: string | null;
+  messageId: string | null;
+  inReplyTo: string | null;
   sentAt: string | null;
   receivedAt: string | null;
   attachmentCount: number;
+  attachments: CaseAttachmentDto[];
 }
 
 export interface CaseDetailDto extends CaseDto {

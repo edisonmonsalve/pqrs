@@ -138,6 +138,39 @@ export function createCaseRouter(deps: CaseRouterDeps): Router {
     }),
   );
 
+  router.get(
+    '/:id/emails/:emailId/attachments/:attachmentId/download',
+    deps.requirePermission('cases:read'),
+    asyncHandler(async (req, res) => {
+      const caseId = idSchema.parse(req.params.id);
+      const emailId = idSchema.parse(req.params.emailId);
+      const attachmentId = idSchema.parse(req.params.attachmentId);
+      const file = await service.downloadAttachment(caseId, emailId, attachmentId);
+      res.setHeader('Content-Type', file.contentType);
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      );
+      res.send(file.content);
+    }),
+  );
+
+  router.get(
+    '/:id/emails/:emailId/raw',
+    deps.requirePermission('cases:read'),
+    asyncHandler(async (req, res) => {
+      const caseId = idSchema.parse(req.params.id);
+      const emailId = idSchema.parse(req.params.emailId);
+      const file = await service.downloadRawEmail(caseId, emailId);
+      res.setHeader('Content-Type', file.contentType);
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      );
+      res.send(file.content);
+    }),
+  );
+
   router.post(
     '/:id/notes',
     deps.requirePermission('cases:note'),

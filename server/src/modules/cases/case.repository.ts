@@ -59,6 +59,7 @@ import type {
   MarkResponseSentData,
   PqrTypeDto,
   SlaRuleRecord,
+  StoredCaseFile,
   ThreadHeaders,
   TransitionCaseData,
 } from './case.types.js';
@@ -435,8 +436,13 @@ export class DrizzleCaseRepository implements CaseRepository {
         direction: emailMessages.direction,
         fromEmail: emailMessages.fromEmail,
         fromName: emailMessages.fromName,
+        toJson: emailMessages.toJson,
+        ccJson: emailMessages.ccJson,
         subject: emailMessages.subject,
         bodyText: emailMessages.bodyText,
+        bodyHtml: emailMessages.bodyHtml,
+        messageId: emailMessages.messageId,
+        inReplyTo: emailMessages.inReplyTo,
         sentAt: emailMessages.sentAt,
         receivedAt: emailMessages.receivedAt,
       })
@@ -446,8 +452,14 @@ export class DrizzleCaseRepository implements CaseRepository {
 
     if (rows.length === 0) return [];
 
-    const countRows = await this.db
-      .select({ emailMessageId: attachments.emailMessageId, value: count() })
+    const attachmentRows = await this.db
+      .select({
+        id: attachments.id,
+        emailMessageId: attachments.emailMessageId,
+        filename: attachments.filename,
+        contentType: attachments.contentType,
+        sizeBytes: attachments.sizeBytes,
+      })
       .from(attachments)
       .where(
         inArray(
@@ -455,10 +467,75 @@ export class DrizzleCaseRepository implements CaseRepository {
           rows.map((row) => row.id),
         ),
       )
-      .groupBy(attachments.emailMessageId);
-    const counts = new Map(countRows.map((row) => [row.emailMessageId, row.value]));
+      .orderBy(asc(attachments.filename));
 
-    return rows.map((row) => ({ ...row, attachmentCount: counts.get(row.id) ?? 0 }));
+    const byEmail = new Map<string, CaseEmailRecord['attachments']>();
+    for (const attachment of attachmentRows) {
+      const list = byEmail.get(attachment.emailMessageId) ?? [];
+      list.push({
+        id: attachment.id,
+        filename: attachment.filename,
+        contentType: attachment.contentType,
+        sizeBytes: attachment.sizeBytes,
+      });
+      byEmail.set(attachment.emailMessageId, list);
+    }
+
+    return rows.map((row) => {
+      const caseAttachments = byEmail.get(row.id) ?? [];
+      return {
+        id: row.id,
+        direction: row.direction,
+        fromEmail: row.fromEmail,
+        fromName: row.fromName,
+        to: Array.isArray(row.toJson) ? (row.toJson as string[]) : [],
+        cc: Array.isArray(row.ccJson) ? (row.ccJson as string[]) : [],
+        subject: row.subject,
+        bodyText: row.bodyText,
+        bodyHtml: row.bodyHtml,
+        messageId: row.messageId,
+        inReplyTo: row.inReplyTo,
+        sentAt: row.sentAt,
+        receivedAt: row.receivedAt,
+        attachmentCount: caseAttachments.length,
+        attachments: caseAttachments,
+      };
+    });
+  }
+
+  async findAttachment(
+    caseId: string,
+    emailId: string,
+    attachmentId: string,
+  ): Promise<StoredCaseFile | null> {
+    const rows = await this.db
+      .select({
+        filename: attachments.filename,
+        contentType: attachments.contentType,
+        storageKey: attachments.storageKey,
+      })
+      .from(attachments)
+      .innerJoin(emailMessages, eq(attachments.emailMessageId, emailMessages.id))
+      .where(
+        and(
+          eq(attachments.id, attachmentId),
+          eq(emailMessages.id, emailId),
+          eq(emailMessages.caseId, caseId),
+        ),
+      )
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
+  async findRawEmail(caseId: string, emailId: string): Promise<StoredCaseFile | null> {
+    const rows = await this.db
+      .select({ rawPath: emailMessages.rawPath })
+      .from(emailMessages)
+      .where(and(eq(emailMessages.id, emailId), eq(emailMessages.caseId, caseId)))
+      .limit(1);
+    const rawPath = rows[0]?.rawPath;
+    if (!rawPath) return null;
+    return { filename: 'correo-original.eml', contentType: 'message/rfc822', storageKey: rawPath };
   }
 
   async listOpenCases(): Promise<CaseRecord[]> {

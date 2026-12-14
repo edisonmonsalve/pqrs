@@ -31,6 +31,7 @@ import type { Clock } from '../../infra/clock.js';
 import { isDuplicateEntryError } from '../../infra/db/errors.js';
 import { AppError, conflict, forbidden, notFound } from '../../infra/http/errors.js';
 import type { Mailer } from '../../infra/mail/mailer.js';
+import type { AttachmentStorage } from '../mail-ingest/mail-ingest.types.js';
 import type { AuditContext, AuditWriter } from '../audit/audit.types.js';
 import type { CaseRecord, CaseRepository, CaseResponseRecord } from './case.types.js';
 
@@ -46,6 +47,7 @@ export interface CaseServiceDeps {
   audit: AuditWriter;
   clock: Clock;
   mailer: Mailer;
+  files: AttachmentStorage;
 }
 
 function toResponseDto(response: CaseResponseRecord): CaseResponseDto {
@@ -113,12 +115,14 @@ export class CaseService {
   private readonly audit: AuditWriter;
   private readonly clock: Clock;
   private readonly mailer: Mailer;
+  private readonly files: AttachmentStorage;
 
   constructor(deps: CaseServiceDeps) {
     this.cases = deps.cases;
     this.audit = deps.audit;
     this.clock = deps.clock;
     this.mailer = deps.mailer;
+    this.files = deps.files;
   }
 
   private async holidaysForYears(years: number[]): Promise<HolidaySet> {
@@ -242,12 +246,49 @@ export class CaseService {
         direction: email.direction,
         fromEmail: email.fromEmail,
         fromName: email.fromName,
+        to: email.to,
+        cc: email.cc,
         subject: email.subject,
         bodyText: email.bodyText,
+        bodyHtml: email.bodyHtml,
+        messageId: email.messageId,
+        inReplyTo: email.inReplyTo,
         sentAt: email.sentAt?.toISOString() ?? null,
         receivedAt: email.receivedAt?.toISOString() ?? null,
         attachmentCount: email.attachmentCount,
+        attachments: email.attachments,
       })),
+    };
+  }
+
+  async downloadAttachment(
+    caseId: string,
+    emailId: string,
+    attachmentId: string,
+  ): Promise<{ filename: string; contentType: string; content: Buffer }> {
+    const file = await this.cases.findAttachment(caseId, emailId, attachmentId);
+    if (!file) {
+      throw notFound('Adjunto no encontrado');
+    }
+    return {
+      filename: file.filename,
+      contentType: file.contentType,
+      content: await this.files.read(file.storageKey),
+    };
+  }
+
+  async downloadRawEmail(
+    caseId: string,
+    emailId: string,
+  ): Promise<{ filename: string; contentType: string; content: Buffer }> {
+    const file = await this.cases.findRawEmail(caseId, emailId);
+    if (!file) {
+      throw notFound('Correo original no encontrado');
+    }
+    return {
+      filename: file.filename,
+      contentType: file.contentType,
+      content: await this.files.read(file.storageKey),
     };
   }
 

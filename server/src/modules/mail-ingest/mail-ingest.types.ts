@@ -35,6 +35,7 @@ export interface MailSource {
 
 export interface AttachmentStorage {
   save(storageKey: string, content: Buffer): Promise<void>;
+  read(storageKey: string): Promise<Buffer>;
 }
 
 export interface MailboxRecord {

@@ -38,10 +38,19 @@ export function createContainer() {
 
   const userService = new UserService({ users, passwords, audit });
 
+  const cwd = process.cwd();
+  const uploadBaseDir = env.UPLOAD_DIR
+    ? resolve(env.UPLOAD_DIR)
+    : basename(cwd) === 'server'
+      ? resolve(cwd, '..', 'tmp', 'uploads')
+      : resolve(cwd, 'tmp', 'uploads');
+  const attachmentStorage = new FsAttachmentStorage(uploadBaseDir);
+
   const caseService = new CaseService({
     cases: new DrizzleCaseRepository(db),
     audit,
     clock: systemClock,
+    files: attachmentStorage,
     mailer: new SmtpMailer({
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,
@@ -51,13 +60,6 @@ export function createContainer() {
       from: env.SMTP_FROM,
     }),
   });
-
-  const cwd = process.cwd();
-  const uploadBaseDir = env.UPLOAD_DIR
-    ? resolve(env.UPLOAD_DIR)
-    : basename(cwd) === 'server'
-      ? resolve(cwd, '..', 'tmp', 'uploads')
-      : resolve(cwd, 'tmp', 'uploads');
 
   const mailIngestService = new MailIngestService({
     source: new ImapFlowMailSource({
@@ -69,7 +71,7 @@ export function createContainer() {
       mailboxEmail: env.IMAP_MAILBOX_EMAIL,
     }),
     repository: new DrizzleMailIngestRepository(db),
-    storage: new FsAttachmentStorage(uploadBaseDir),
+    storage: attachmentStorage,
     audit,
     clock: systemClock,
     maxMessagesPerRun: env.IMAP_MAX_MESSAGES_PER_RUN,
