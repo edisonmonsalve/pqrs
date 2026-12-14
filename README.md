@@ -159,6 +159,7 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 - Usuarios: `GET /users`, `POST /users`, `PATCH /users/:id` con permiso `admin:users`.
 - Casos: `GET /cases`, `POST /cases` (radicación manual con radicado), `GET /cases/:id`, `POST /cases/:id/assign`, `POST /cases/:id/transition`, `POST /cases/:id/notes`, `POST /cases/:id/responses` (borrador) y `POST /cases/:id/responses/:responseId/send` (envío SMTP con hilo), `POST /cases/:id/classify`, `POST /cases/alerts/run`, `POST /cases/ingest-email`; referencias en `GET /cases/clients` y `GET /cases/pqr-types`.
 - Envío SMTP: requiere `SMTP_HOST` y `SMTP_FROM` (ver `.env.example`); sin configurar responde `409`, y un fallo de entrega deja la respuesta `FAILED` con motivo y responde `502 MAIL_DELIVERY_FAILED`.
+- Hilo entrante: al ingerir, las respuestas cuyo `In-Reply-To`/`References` coincide con un caso existente se adjuntan a ese caso (`EMAIL_RECEIVED`) en vez de crear uno nuevo; el detalle muestra los correos del hilo.
 - Reglas provisionales de casos: plazo 15 días hábiles y meta interna de 2 (desde `sla_rules`/`settings`); riesgo = `AT_RISK` al 70 % de la meta interna, `GOAL_BREACHED` al pasar la meta y `OVERDUE` al pasar el plazo; pasar a `RESPONDIDA` exige una respuesta **enviada**; las alertas se deduplican por caso y umbral (70/100/OVERDUE).
 - Access token de 15 minutos en memoria; refresh opaco en cookie `httpOnly` con rotación.
 - Errores con `code`, `message`, `requestId` y `details` opcional.
