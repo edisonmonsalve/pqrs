@@ -6,7 +6,7 @@ El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/
 
 ## Estado actual
 
-**V0 — Fundaciones + V1 inicial (casos y bandeja).** La base técnica está montada y verificada con typecheck, lint, pruebas y build. Existe radicación manual de casos, bandeja con filtros y riesgo de vencimiento, asignación, máquina de estados, notas, respuesta registrada (sin envío), clasificación de pendientes y generación deduplicada de alertas, con plazos **provisionales** parametrizables (15 días hábiles, meta interna de 2). Correo e informes todavía no están implementados.
+**V0 — Fundaciones + V1 inicial (casos y bandeja).** La base técnica está montada y verificada con typecheck, lint, pruebas y build. Existe radicación manual de casos, bandeja con filtros y riesgo de vencimiento, asignación, máquina de estados, notas, respuesta por SMTP con hilo (borrador→envío), clasificación de pendientes y generación deduplicada de alertas, con plazos **provisionales** parametrizables (15 días hábiles, meta interna de 2). Informes todavía no están implementados.
 
 | Área                                                     | Estado                                                                                                                           |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -17,7 +17,7 @@ El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/
 | RBAC y permisos compartidos                              | Funcional; matriz pendiente de validar con Discol                                                                                |
 | Gestión de usuarios (RF-30/RF-31)                        | Funcional en API y pantalla React                                                                                                |
 | Login y layout protegido                                 | Funcional                                                                                                                        |
-| Bandeja y detalle de casos                               | Funcional con datos reales (radicación, asignación, transiciones, notas, respuesta registrada, clasificación, riesgo y alertas)  |
+| Bandeja y detalle de casos                               | Funcional con datos reales (radicación, asignación, transiciones, notas, respuesta SMTP, clasificación, riesgo y alertas)        |
 | Tablero e informes                                       | Pantallas informativas; lógica en V3                                                                                             |
 | Ingesta IMAP y adjuntos                                  | Provisional: disparo manual `POST /cases/ingest-email`, cursor UID, deduplicación por Message-ID y crudo `.eml` en `tmp/uploads` |
 | Docker Compose, Dockerfiles y CI                         | Configurados; Docker no estaba instalado en el equipo de desarrollo                                                              |
@@ -157,8 +157,9 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 - Base `/api/v1`; salud en `/health`.
 - Sesión: `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`.
 - Usuarios: `GET /users`, `POST /users`, `PATCH /users/:id` con permiso `admin:users`.
-- Casos: `GET /cases`, `POST /cases` (radicación manual con radicado), `GET /cases/:id`, `POST /cases/:id/assign`, `POST /cases/:id/transition`, `POST /cases/:id/notes`, `POST /cases/:id/responses` (registro sin envío), `POST /cases/:id/classify`, `POST /cases/alerts/run`; referencias en `GET /cases/clients` y `GET /cases/pqr-types`.
-- Reglas provisionales de casos: plazo 15 días hábiles y meta interna de 2 (desde `sla_rules`/`settings`); riesgo = `AT_RISK` al 70 % de la meta interna, `GOAL_BREACHED` al pasar la meta y `OVERDUE` al pasar el plazo; pasar a `RESPONDIDA` exige una respuesta registrada; las alertas se deduplican por caso y umbral (70/100/OVERDUE).
+- Casos: `GET /cases`, `POST /cases` (radicación manual con radicado), `GET /cases/:id`, `POST /cases/:id/assign`, `POST /cases/:id/transition`, `POST /cases/:id/notes`, `POST /cases/:id/responses` (borrador) y `POST /cases/:id/responses/:responseId/send` (envío SMTP con hilo), `POST /cases/:id/classify`, `POST /cases/alerts/run`, `POST /cases/ingest-email`; referencias en `GET /cases/clients` y `GET /cases/pqr-types`.
+- Envío SMTP: requiere `SMTP_HOST` y `SMTP_FROM` (ver `.env.example`); sin configurar responde `409`, y un fallo de entrega deja la respuesta `FAILED` con motivo y responde `502 MAIL_DELIVERY_FAILED`.
+- Reglas provisionales de casos: plazo 15 días hábiles y meta interna de 2 (desde `sla_rules`/`settings`); riesgo = `AT_RISK` al 70 % de la meta interna, `GOAL_BREACHED` al pasar la meta y `OVERDUE` al pasar el plazo; pasar a `RESPONDIDA` exige una respuesta **enviada**; las alertas se deduplican por caso y umbral (70/100/OVERDUE).
 - Access token de 15 minutos en memoria; refresh opaco en cookie `httpOnly` con rotación.
 - Errores con `code`, `message`, `requestId` y `details` opcional.
 
@@ -192,7 +193,7 @@ Los tokens de los PNG están aplicados en `client/src/app/theme.ts` y `client/sr
 
 1. Cerrar con Discol y jurídico las decisiones de la sección 9 de la revisión (plazos, festivos, alertas, cierre/reapertura) y cargar el calendario oficial de festivos.
 2. Operar la ingesta IMAP con buzones reales de prueba (worker programado, límites y corpus anonimizado); hoy es disparo manual por endpoint.
-3. Implementar respuesta SMTP real con hilo y plantillas (V2), reemplazando el registro provisional.
+3. Probar el envío SMTP contra un servidor real (Mailpit/DreamHost de ensayo) y añadir plantillas de respuesta.
 4. Añadir pruebas de integración contra MariaDB y E2E de los flujos principales.
 5. Ejecutar `docker compose up --build` en un equipo con Docker y verificar la migración real.
 

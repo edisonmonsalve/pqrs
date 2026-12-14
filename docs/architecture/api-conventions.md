@@ -47,17 +47,18 @@ Error:
 
 ## 2. Códigos de error
 
-| Código                     | HTTP típico | Significado                                                      |
-| -------------------------- | ----------- | ---------------------------------------------------------------- |
-| `AUTH_REQUIRED`            | 401         | Falta token, es inválido, expiró o la sesión fue invalidada      |
-| `AUTH_INVALID_CREDENTIALS` | 401         | Correo o contraseña incorrectos                                  |
-| `AUTH_TOKEN_EXPIRED`       | 401         | Reservado para distinguir expiración; hoy se usa `AUTH_REQUIRED` |
-| `AUTH_FORBIDDEN`           | 403         | Usuario autenticado sin permiso u origen no permitido            |
-| `VALIDATION_ERROR`         | 400         | Cuerpo, consulta o parámetro inválido; JSON mal formado          |
-| `NOT_FOUND`                | 404         | Recurso inexistente o ruta desconocida                           |
-| `CONFLICT`                 | 409         | Regla de negocio o unicidad                                      |
-| `RATE_LIMITED`             | 429         | Límite de solicitudes excedido                                   |
-| `INTERNAL_ERROR`           | 500         | Error no controlado                                              |
+| Código                     | HTTP típico | Significado                                                         |
+| -------------------------- | ----------- | ------------------------------------------------------------------- |
+| `AUTH_REQUIRED`            | 401         | Falta token, es inválido, expiró o la sesión fue invalidada         |
+| `AUTH_INVALID_CREDENTIALS` | 401         | Correo o contraseña incorrectos                                     |
+| `AUTH_TOKEN_EXPIRED`       | 401         | Reservado para distinguir expiración; hoy se usa `AUTH_REQUIRED`    |
+| `AUTH_FORBIDDEN`           | 403         | Usuario autenticado sin permiso u origen no permitido               |
+| `VALIDATION_ERROR`         | 400         | Cuerpo, consulta o parámetro inválido; JSON mal formado             |
+| `NOT_FOUND`                | 404         | Recurso inexistente o ruta desconocida                              |
+| `CONFLICT`                 | 409         | Regla de negocio o unicidad                                         |
+| `RATE_LIMITED`             | 429         | Límite de solicitudes excedido                                      |
+| `MAIL_DELIVERY_FAILED`     | 502         | El servidor SMTP rechazó o no entregó la respuesta (queda `FAILED`) |
+| `INTERNAL_ERROR`           | 500         | Error no controlado                                                 |
 
 Las rutas de un módulo no implementado devuelven `NOT_FOUND` hasta que existan.
 
@@ -92,33 +93,34 @@ Las rutas de un módulo no implementado devuelven `NOT_FOUND` hasta que existan.
 
 ## 7. Endpoints implementados (V0 y casos V1 inicial)
 
-| Método | Ruta                             | Permiso            | Descripción                                                                                                                                                                              |
-| ------ | -------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/health/live`                   | —                  | Proceso vivo (sin base de datos)                                                                                                                                                         |
-| GET    | `/health/ready`                  | —                  | Proceso listo; verifica MariaDB                                                                                                                                                          |
-| GET    | `/api/v1`                        | —                  | Identificación de la API                                                                                                                                                                 |
-| POST   | `/api/v1/auth/login`             | —                  | Inicio de sesión                                                                                                                                                                         |
-| POST   | `/api/v1/auth/refresh`           | cookie             | Rotación de sesión                                                                                                                                                                       |
-| POST   | `/api/v1/auth/logout`            | cookie             | Cierre de sesión                                                                                                                                                                         |
-| GET    | `/api/v1/auth/me`                | sesión             | Usuario y permisos                                                                                                                                                                       |
-| GET    | `/api/v1/users`                  | `admin:users`      | Listado paginado y búsqueda                                                                                                                                                              |
-| POST   | `/api/v1/users`                  | `admin:users`      | Alta de usuario                                                                                                                                                                          |
-| PATCH  | `/api/v1/users/:id`              | `admin:users`      | Edición de nombre, rol o estado                                                                                                                                                          |
-| GET    | `/api/v1/cases`                  | `cases:read`       | Bandeja paginada por vencimiento (filtros `status`, `clientId`, `pqrTypeId`, `assigneeId`, `classificationStatus`, `risk`, `unassigned`, `search`); cada caso incluye `risk` provisional |
-| POST   | `/api/v1/cases`                  | `cases:create`     | Radicación manual; genera radicado y calcula plazo/meta interna                                                                                                                          |
-| GET    | `/api/v1/cases/:id`              | `cases:read`       | Detalle con eventos, notas e historial de asignación                                                                                                                                     |
-| POST   | `/api/v1/cases/:id/assign`       | `cases:assign`     | Asigna responsable único; `RADICADA → ASIGNADA`                                                                                                                                          |
-| POST   | `/api/v1/cases/:id/transition`   | `cases:transition` | Transición de estado según la máquina de estados; reapertura exige `cases:reopen`                                                                                                        |
-| GET    | `/api/v1/cases/assignable-users` | `cases:assign`     | Usuarios activos asignables                                                                                                                                                              |
-| GET    | `/api/v1/cases/clients`          | `cases:read`       | Clientes activos (referencia)                                                                                                                                                            |
-| POST   | `/api/v1/cases/clients`          | `admin:clients`    | Alta de cliente                                                                                                                                                                          |
-| GET    | `/api/v1/cases/pqr-types`        | `cases:read`       | Tipos de PQR activos (referencia)                                                                                                                                                        |
-| POST   | `/api/v1/cases/pqr-types`        | `admin:types`      | Alta de tipo de PQR                                                                                                                                                                      |
-| POST   | `/api/v1/cases/:id/notes`        | `cases:note`       | Agrega nota interna (caso no cerrado)                                                                                                                                                    |
-| POST   | `/api/v1/cases/:id/responses`    | `cases:reply`      | Registra respuesta sin envío (provisional V1); habilita pasar a `RESPONDIDA`                                                                                                             |
-| POST   | `/api/v1/cases/:id/classify`     | `cases:create`     | Clasifica un caso `PENDING`: cliente/tipo, radicado y plazos                                                                                                                             |
-| POST   | `/api/v1/cases/alerts/run`       | `cases:assign`     | Genera alertas deduplicadas (70/100/OVERDUE) y notificaciones al responsable                                                                                                             |
-| POST   | `/api/v1/cases/ingest-email`     | `cases:create`     | Dispara ingesta IMAP del buzón configurado (`IMAP_*`): crea casos `PENDING` por clasificar; `409` si no está configurado                                                                 |
+| Método | Ruta                                           | Permiso            | Descripción                                                                                                                                                                              |
+| ------ | ---------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/health/live`                                 | —                  | Proceso vivo (sin base de datos)                                                                                                                                                         |
+| GET    | `/health/ready`                                | —                  | Proceso listo; verifica MariaDB                                                                                                                                                          |
+| GET    | `/api/v1`                                      | —                  | Identificación de la API                                                                                                                                                                 |
+| POST   | `/api/v1/auth/login`                           | —                  | Inicio de sesión                                                                                                                                                                         |
+| POST   | `/api/v1/auth/refresh`                         | cookie             | Rotación de sesión                                                                                                                                                                       |
+| POST   | `/api/v1/auth/logout`                          | cookie             | Cierre de sesión                                                                                                                                                                         |
+| GET    | `/api/v1/auth/me`                              | sesión             | Usuario y permisos                                                                                                                                                                       |
+| GET    | `/api/v1/users`                                | `admin:users`      | Listado paginado y búsqueda                                                                                                                                                              |
+| POST   | `/api/v1/users`                                | `admin:users`      | Alta de usuario                                                                                                                                                                          |
+| PATCH  | `/api/v1/users/:id`                            | `admin:users`      | Edición de nombre, rol o estado                                                                                                                                                          |
+| GET    | `/api/v1/cases`                                | `cases:read`       | Bandeja paginada por vencimiento (filtros `status`, `clientId`, `pqrTypeId`, `assigneeId`, `classificationStatus`, `risk`, `unassigned`, `search`); cada caso incluye `risk` provisional |
+| POST   | `/api/v1/cases`                                | `cases:create`     | Radicación manual; genera radicado y calcula plazo/meta interna                                                                                                                          |
+| GET    | `/api/v1/cases/:id`                            | `cases:read`       | Detalle con eventos, notas e historial de asignación                                                                                                                                     |
+| POST   | `/api/v1/cases/:id/assign`                     | `cases:assign`     | Asigna responsable único; `RADICADA → ASIGNADA`                                                                                                                                          |
+| POST   | `/api/v1/cases/:id/transition`                 | `cases:transition` | Transición de estado según la máquina de estados; reapertura exige `cases:reopen`                                                                                                        |
+| GET    | `/api/v1/cases/assignable-users`               | `cases:assign`     | Usuarios activos asignables                                                                                                                                                              |
+| GET    | `/api/v1/cases/clients`                        | `cases:read`       | Clientes activos (referencia)                                                                                                                                                            |
+| POST   | `/api/v1/cases/clients`                        | `admin:clients`    | Alta de cliente                                                                                                                                                                          |
+| GET    | `/api/v1/cases/pqr-types`                      | `cases:read`       | Tipos de PQR activos (referencia)                                                                                                                                                        |
+| POST   | `/api/v1/cases/pqr-types`                      | `admin:types`      | Alta de tipo de PQR                                                                                                                                                                      |
+| POST   | `/api/v1/cases/:id/notes`                      | `cases:note`       | Agrega nota interna (caso no cerrado)                                                                                                                                                    |
+| POST   | `/api/v1/cases/:id/responses`                  | `cases:reply`      | Crea borrador de respuesta (`DRAFT`)                                                                                                                                                     |
+| POST   | `/api/v1/cases/:id/responses/:responseId/send` | `cases:reply`      | Envía el borrador por SMTP en el hilo del caso; éxito `SENT` (habilita `RESPONDIDA`), fallo `FAILED` + `502 MAIL_DELIVERY_FAILED`; `409` si SMTP no está configurado                     |
+| POST   | `/api/v1/cases/:id/classify`                   | `cases:create`     | Clasifica un caso `PENDING`: cliente/tipo, radicado y plazos                                                                                                                             |
+| POST   | `/api/v1/cases/alerts/run`                     | `cases:assign`     | Genera alertas deduplicadas (70/100/OVERDUE) y notificaciones al responsable                                                                                                             |
+| POST   | `/api/v1/cases/ingest-email`                   | `cases:create`     | Dispara ingesta IMAP del buzón configurado (`IMAP_*`): crea casos `PENDING` por clasificar; `409` si no está configurado                                                                 |
 
 ### Ejemplo de alta de usuario
 
