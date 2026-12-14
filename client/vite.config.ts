@@ -1,5 +1,12 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, loadEnv } from 'vite';
+
+// El .env raíz define PORT; el proxy de desarrollo sigue ese valor para que
+// la SPA y la API no se desalineen cuando el puerto cambia.
+const rootDir = fileURLToPath(new URL('..', import.meta.url));
+const rootEnv = loadEnv(process.env.NODE_ENV ?? 'development', rootDir, '');
+const apiTarget = rootEnv.VITE_API_TARGET || `http://localhost:${rootEnv.PORT || '3000'}`;
 
 export default defineConfig({
   plugins: [react()],
@@ -7,11 +14,11 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:3000',
+        target: apiTarget,
         changeOrigin: true,
       },
       '/health': {
-        target: 'http://localhost:3000',
+        target: apiTarget,
         changeOrigin: true,
       },
     },
