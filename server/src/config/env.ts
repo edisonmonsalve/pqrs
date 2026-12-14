@@ -12,6 +12,11 @@ const booleanFromEnv = z
   .default('false')
   .transform((value) => value === 'true');
 
+const booleanTrueFromEnv = z
+  .enum(['true', 'false'])
+  .default('true')
+  .transform((value) => value === 'true');
+
 const optionalFromEnv = <T extends z.ZodType>(schema: T) =>
   z.preprocess(
     (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
@@ -36,6 +41,14 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   SEED_ADMIN_EMAIL: optionalFromEnv(z.string().email()),
   SEED_ADMIN_PASSWORD: optionalFromEnv(z.string().min(8).max(128)),
+  // Ingesta IMAP (opcional): sin host/usuario/clave el endpoint responde 409.
+  IMAP_HOST: optionalFromEnv(z.string().trim().min(1)),
+  IMAP_PORT: z.coerce.number().int().positive().max(65535).default(993),
+  IMAP_SECURE: booleanTrueFromEnv,
+  IMAP_USER: optionalFromEnv(z.string().trim().min(1)),
+  IMAP_PASSWORD: optionalFromEnv(z.string().min(1)),
+  IMAP_MAILBOX_EMAIL: optionalFromEnv(z.string().email()),
+  UPLOAD_DIR: optionalFromEnv(z.string().trim().min(1)),
 });
 
 const parsed = envSchema.parse(process.env);

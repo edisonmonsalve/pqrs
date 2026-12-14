@@ -5,6 +5,7 @@ import { createApp } from './app.js';
 import { unauthorized } from './infra/http/errors.js';
 import type { AuthService } from './modules/auth/auth.service.js';
 import type { CaseService } from './modules/cases/case.service.js';
+import type { MailIngestService } from './modules/mail-ingest/mail-ingest.service.js';
 import type { UserService } from './modules/users/user.service.js';
 
 const admin: AuthUser = {
@@ -38,6 +39,7 @@ function makeApp(principal: AuthUser | null = admin) {
     authService,
     userService: {} as UserService,
     caseService: {} as CaseService,
+    mailIngestService: {} as MailIngestService,
     checkDatabase: async () => undefined,
   });
 }

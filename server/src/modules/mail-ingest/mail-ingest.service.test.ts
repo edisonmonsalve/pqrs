@@ -1,0 +1,171 @@
+import type { AuthUser } from '@pqr/shared';
+import { describe, expect, it } from 'vitest';
+import type { Clock } from '../../infra/clock.js';
+import type { AuditEventInput, AuditWriter } from '../audit/audit.types.js';
+import { sha256Hex } from './mail-parser.js';
+import { MailIngestService } from './mail-ingest.service.js';
+import type {
+  AttachmentStorage,
+  MailIngestRepository,
+  MailSource,
+  MailboxRecord,
+  NewIngestedCaseData,
+  ParsedInboundEmail,
+} from './mail-ingest.types.js';
+
+const ACTOR_ID = '44444444-4444-4444-8444-444444444444';
+const MAILBOX_ID = '66666666-6666-4666-8666-666666666666';
+
+const actor: AuthUser = {
+  id: ACTOR_ID,
+  email: 'coordinadora@discol.test',
+  fullName: 'Coordinadora',
+  role: 'COORDINADOR',
+  active: true,
+  permissions: ['cases:create'],
+};
+
+const fixedClock: Clock = { now: () => new Date('2026-01-02T15:00:00.000Z') };
+
+function makeMessage(overrides: Partial<ParsedInboundEmail>): ParsedInboundEmail {
+  return {
+    uid: 101,
+    messageId: 'msg-101@example.com',
+    subject: 'Solicitud de prueba',
+    fromEmail: 'ciudadano@example.com',
+    fromName: 'Ciudadano',
+    to: ['pqr@discol.com'],
+    cc: [],
+    dateHeader: new Date('2026-01-02T10:00:00.000Z'),
+    internalDate: new Date('2026-01-02T10:01:00.000Z'),
+    text: 'Cuerpo del mensaje',
+    html: null,
+    inReplyTo: null,
+    references: null,
+    attachments: [],
+    raw: Buffer.from('raw mime'),
+    ...overrides,
+  };
+}
+
+class FakeSource implements MailSource {
+  readonly isConfigured: boolean;
+  readonly mailboxEmail = 'pqr@discol.com';
+  readonly messages: ParsedInboundEmail[];
+
+  constructor(messages: ParsedInboundEmail[], configured = true) {
+    this.messages = messages;
+    this.isConfigured = configured;
+  }
+
+  async getUidValidity(): Promise<number> {
+    return 12345;
+  }
+
+  async listNewMessages(sinceUid: number): Promise<ParsedInboundEmail[]> {
+    return this.messages.filter((message) => message.uid > sinceUid);
+  }
+}
+
+class FakeRepository implements MailIngestRepository {
+  readonly mailbox: MailboxRecord = {
+    id: MAILBOX_ID,
+    email: 'pqr@discol.com',
+    uidValidity: 0,
+    lastUid: 0,
+  };
+  readonly existingHashes = new Set<string>();
+  readonly created: NewIngestedCaseData[] = [];
+  cursor: { uidValidity: number; lastUid: number } | null = null;
+
+  async ensureMailbox(): Promise<MailboxRecord> {
+    return this.mailbox;
+  }
+
+  async messageExists(_mailboxId: string, messageIdHash: string): Promise<boolean> {
+    return this.existingHashes.has(messageIdHash);
+  }
+
+  async createIngestedCase(data: NewIngestedCaseData): Promise<string> {
+    this.created.push(data);
+    return data.caseId;
+  }
+
+  async updateCursor(_mailboxId: string, uidValidity: number, lastUid: number): Promise<void> {
+    this.cursor = { uidValidity, lastUid };
+  }
+}
+
+class FakeStorage implements AttachmentStorage {
+  readonly files = new Map<string, Buffer>();
+  async save(storageKey: string, content: Buffer): Promise<void> {
+    this.files.set(storageKey, content);
+  }
+}
+
+class FakeAudit implements AuditWriter {
+  readonly events: AuditEventInput[] = [];
+  async record(event: AuditEventInput): Promise<void> {
+    this.events.push(event);
+  }
+}
+
+function makeService(messages: ParsedInboundEmail[], configured = true) {
+  const repository = new FakeRepository();
+  const storage = new FakeStorage();
+  const audit = new FakeAudit();
+  const service = new MailIngestService({
+    source: new FakeSource(messages, configured),
+    repository,
+    storage,
+    audit,
+    clock: fixedClock,
+  });
+  return { service, repository, storage, audit };
+}
+
+describe('MailIngestService', () => {
+  it('ingests new messages, skips duplicates and advances the cursor', async () => {
+    const duplicate = makeMessage({ uid: 101, messageId: 'dup@example.com' });
+    const withAttachment = makeMessage({
+      uid: 102,
+      messageId: 'new-1@example.com',
+      subject: 'Con adjunto',
+      attachments: [
+        {
+          filename: 'factura.pdf',
+          contentType: 'application/pdf',
+          content: Buffer.from('pdf-bytes'),
+        },
+      ],
+    });
+    const plain = makeMessage({ uid: 103, messageId: 'new-2@example.com', subject: 'Otro asunto' });
+    const { service, repository, storage, audit } = makeService([duplicate, withAttachment, plain]);
+    repository.existingHashes.add(sha256Hex('dup@example.com'));
+
+    const result = await service.run(actor, { requestId: 'req-1' });
+
+    expect(result).toMatchObject({
+      scanned: 3,
+      created: 2,
+      duplicates: 1,
+      failed: 0,
+      lastUid: 103,
+    });
+    expect(repository.created).toHaveLength(2);
+    expect(repository.created[0]?.subject).toBe('Con adjunto');
+    expect(repository.created[0]?.attachments).toHaveLength(1);
+    expect(repository.created[0]?.attachments[0]?.filename).toBe('factura.pdf');
+    expect(repository.created[0]?.attachments[0]?.sha256).toBe(sha256Hex(Buffer.from('pdf-bytes')));
+    expect(repository.cursor).toEqual({ uidValidity: 12345, lastUid: 103 });
+    // Raw .eml de cada creado + adjunto = 3 archivos guardados.
+    expect(storage.files.size).toBe(3);
+    expect(audit.events.at(-1)?.action).toBe('EMAIL_INGEST_RUN');
+  });
+
+  it('rejects the run when IMAP is not configured', async () => {
+    const { service } = makeService([], false);
+
+    await expect(service.run(actor, {})).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+});

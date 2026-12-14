@@ -14,6 +14,7 @@ import type { AuthService } from './modules/auth/auth.service.js';
 import { createCaseRouter } from './modules/cases/case.controller.js';
 import type { CaseService } from './modules/cases/case.service.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
+import type { MailIngestService } from './modules/mail-ingest/mail-ingest.service.js';
 import { createUserRouter } from './modules/users/user.controller.js';
 import type { UserService } from './modules/users/user.service.js';
 
@@ -21,6 +22,7 @@ export interface AppDependencies {
   authService: AuthService;
   userService: UserService;
   caseService: CaseService;
+  mailIngestService: MailIngestService;
   checkDatabase: () => Promise<void>;
 }
 
@@ -86,6 +88,7 @@ export function createApp(deps: AppDependencies) {
     '/cases',
     createCaseRouter({
       caseService: deps.caseService,
+      mailIngestService: deps.mailIngestService,
       requireAuth,
       requirePermission,
     }),

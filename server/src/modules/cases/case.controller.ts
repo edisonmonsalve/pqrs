@@ -16,10 +16,12 @@ import { asyncHandler } from '../../infra/http/async-handler.js';
 import { unauthorized } from '../../infra/http/errors.js';
 import { validateBody } from '../../infra/http/validate.js';
 import { buildAuditContext } from '../audit/audit.http.js';
+import type { MailIngestService } from '../mail-ingest/mail-ingest.service.js';
 import type { CaseService } from './case.service.js';
 
 export interface CaseRouterDeps {
   caseService: CaseService;
+  mailIngestService: MailIngestService;
   requireAuth: RequestHandler;
   requirePermission: (permission: Permission) => RequestHandler;
 }
@@ -182,6 +184,17 @@ export function createCaseRouter(deps: CaseRouterDeps): Router {
       const actor = req.auth?.user;
       if (!actor) throw unauthorized();
       const result = await service.generateAlerts(actor, buildAuditContext(req));
+      res.json({ data: result });
+    }),
+  );
+
+  router.post(
+    '/ingest-email',
+    deps.requirePermission('cases:create'),
+    asyncHandler(async (req, res) => {
+      const actor = req.auth?.user;
+      if (!actor) throw unauthorized();
+      const result = await deps.mailIngestService.run(actor, buildAuditContext(req));
       res.json({ data: result });
     }),
   );

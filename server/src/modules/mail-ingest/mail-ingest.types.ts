@@ -1,0 +1,97 @@
+import type { AuditContext } from '../audit/audit.types.js';
+import type { Role } from '@pqr/shared';
+
+export interface ParsedAttachment {
+  filename: string;
+  contentType: string;
+  content: Buffer;
+}
+
+export interface ParsedInboundEmail {
+  uid: number;
+  messageId: string | null;
+  subject: string | null;
+  fromEmail: string;
+  fromName: string | null;
+  to: string[];
+  cc: string[];
+  dateHeader: Date | null;
+  internalDate: Date | null;
+  text: string | null;
+  html: string | null;
+  inReplyTo: string | null;
+  references: string | null;
+  attachments: ParsedAttachment[];
+  raw: Buffer;
+}
+
+/** Fuente de correo: fetches nuevos mensajes del buzón (adaptador IMAP real o falso en pruebas). */
+export interface MailSource {
+  readonly isConfigured: boolean;
+  readonly mailboxEmail: string;
+  getUidValidity(): Promise<number>;
+  listNewMessages(sinceUid: number): Promise<ParsedInboundEmail[]>;
+}
+
+export interface AttachmentStorage {
+  save(storageKey: string, content: Buffer): Promise<void>;
+}
+
+export interface MailboxRecord {
+  id: string;
+  email: string;
+  uidValidity: number;
+  lastUid: number;
+}
+
+export interface NewIngestedCaseData {
+  caseId: string;
+  mailboxId: string;
+  subject: string;
+  senderEmail: string;
+  senderName: string | null;
+  receivedAt: Date;
+  dateHeader: Date;
+  messageId: string | null;
+  messageIdHash: string;
+  fingerprint: string;
+  inReplyTo: string | null;
+  references: string | null;
+  to: string[];
+  cc: string[];
+  text: string | null;
+  html: string | null;
+  rawPath: string | null;
+  attachments: Array<{
+    id: string;
+    filename: string;
+    contentType: string;
+    sizeBytes: number;
+    storageKey: string;
+    sha256: string;
+  }>;
+  actorUserId: string;
+  actorRole: Role;
+  context: AuditContext;
+}
+
+export interface MailIngestRepository {
+  ensureMailbox(email: string): Promise<MailboxRecord>;
+  messageExists(mailboxId: string, messageIdHash: string): Promise<boolean>;
+  createIngestedCase(data: NewIngestedCaseData): Promise<string>;
+  updateCursor(
+    mailboxId: string,
+    uidValidity: number,
+    lastUid: number,
+    syncedAt: Date,
+  ): Promise<void>;
+}
+
+export interface IngestRunResult {
+  scanned: number;
+  created: number;
+  duplicates: number;
+  failed: number;
+  mailboxEmail: string;
+  lastUid: number;
+}

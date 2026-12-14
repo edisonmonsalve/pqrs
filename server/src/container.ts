@@ -1,3 +1,4 @@
+import { basename, resolve } from 'node:path';
 import { env } from './config/env.js';
 import { systemClock } from './infra/clock.js';
 import { checkDatabase, db } from './infra/db/client.js';
@@ -8,6 +9,12 @@ import { DrizzleRefreshTokenRepository } from './modules/auth/auth.repository.js
 import { AuthService } from './modules/auth/auth.service.js';
 import { DrizzleCaseRepository } from './modules/cases/case.repository.js';
 import { CaseService } from './modules/cases/case.service.js';
+import { ImapFlowMailSource } from './modules/mail-ingest/imap-source.js';
+import {
+  DrizzleMailIngestRepository,
+  FsAttachmentStorage,
+} from './modules/mail-ingest/mail-ingest.repository.js';
+import { MailIngestService } from './modules/mail-ingest/mail-ingest.service.js';
 import { DrizzleUserRepository } from './modules/users/user.repository.js';
 import { UserService } from './modules/users/user.service.js';
 
@@ -36,5 +43,27 @@ export function createContainer() {
     clock: systemClock,
   });
 
-  return { authService, userService, caseService, checkDatabase };
+  const cwd = process.cwd();
+  const uploadBaseDir = env.UPLOAD_DIR
+    ? resolve(env.UPLOAD_DIR)
+    : basename(cwd) === 'server'
+      ? resolve(cwd, '..', 'tmp', 'uploads')
+      : resolve(cwd, 'tmp', 'uploads');
+
+  const mailIngestService = new MailIngestService({
+    source: new ImapFlowMailSource({
+      host: env.IMAP_HOST,
+      port: env.IMAP_PORT,
+      secure: env.IMAP_SECURE,
+      user: env.IMAP_USER,
+      password: env.IMAP_PASSWORD,
+      mailboxEmail: env.IMAP_MAILBOX_EMAIL,
+    }),
+    repository: new DrizzleMailIngestRepository(db),
+    storage: new FsAttachmentStorage(uploadBaseDir),
+    audit,
+    clock: systemClock,
+  });
+
+  return { authService, userService, caseService, mailIngestService, checkDatabase };
 }
