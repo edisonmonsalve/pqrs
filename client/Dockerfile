@@ -14,7 +14,7 @@ COPY client client
 RUN npm run build -w @pqr/shared && npm run build -w @pqr/client
 
 # Etapa de ejecución: Nginx sirve el SPA y hace de proxy hacia la API.
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:1.29-alpine AS runtime
 COPY client/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/client/dist /usr/share/nginx/html
 EXPOSE 80
