@@ -48,6 +48,14 @@ const envSchema = z.object({
   IMAP_USER: optionalFromEnv(z.string().trim().min(1)),
   IMAP_PASSWORD: optionalFromEnv(z.string().min(1)),
   IMAP_MAILBOX_EMAIL: optionalFromEnv(z.string().email()),
+  // Envío SMTP (opcional): sin host y remitente, enviar una respuesta responde 409.
+  // SMTP_SECURE=true usa TLS implícito (puerto 465); false usa STARTTLS o texto plano (587 / Mailpit 1025).
+  SMTP_HOST: optionalFromEnv(z.string().trim().min(1)),
+  SMTP_PORT: z.coerce.number().int().positive().max(65535).default(465),
+  SMTP_SECURE: booleanTrueFromEnv,
+  SMTP_USER: optionalFromEnv(z.string().trim().min(1)),
+  SMTP_PASSWORD: optionalFromEnv(z.string().min(1)),
+  SMTP_FROM: optionalFromEnv(z.string().trim().min(3)),
   UPLOAD_DIR: optionalFromEnv(z.string().trim().min(1)),
 });
 

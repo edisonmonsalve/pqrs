@@ -20,9 +20,13 @@ import type {
   CreatePqrTypeData,
   ListCasesParams,
   ListCasesResult,
+  MarkResponseFailedData,
+  MarkResponseSentData,
   SlaRuleRecord,
+  ThreadHeaders,
   TransitionCaseData,
 } from './case.types.js';
+import type { Mailer, OutgoingMail } from '../../infra/mail/mailer.js';
 
 const CLIENT_ID = '11111111-1111-4111-8111-111111111111';
 const TYPE_ID = '22222222-2222-4222-8222-222222222222';
@@ -206,22 +210,45 @@ class FakeCases implements CaseRepository {
     return record;
   }
 
-  async createResponse(data: CreateCaseResponseData): Promise<CaseResponseRecord> {
+  lastMessageId: string | null = null;
+
+  async createResponseDraft(data: CreateCaseResponseData): Promise<void> {
     const record: CaseResponseRecord = {
       id: data.id,
       authorId: data.authorId,
       authorName: this.users.get(data.authorId)?.fullName ?? null,
-      status: 'SENT',
+      status: 'DRAFT',
       subject: data.subject,
       bodyText: data.bodyText,
       recipients: data.recipients,
       cc: data.cc,
-      sentAt: data.at,
+      sentAt: null,
+      failureReason: null,
       createdAt: data.at,
     };
     this.responses.push(record);
-    this.pushEvent(data.caseId, 'RESPONSE_REGISTERED', data.authorId, data.at);
-    return record;
+  }
+
+  async markResponseSent(data: MarkResponseSentData): Promise<void> {
+    const record = this.responses.find((response) => response.id === data.responseId);
+    if (!record) throw new Error('Respuesta inexistente en la prueba');
+    record.status = 'SENT';
+    record.sentAt = data.at;
+    record.failureReason = null;
+    this.lastMessageId = data.providerMessageId;
+    this.pushEvent(data.caseId, 'RESPONSE_SENT', data.actorUserId, data.at);
+  }
+
+  async markResponseFailed(data: MarkResponseFailedData): Promise<void> {
+    const record = this.responses.find((response) => response.id === data.responseId);
+    if (!record) throw new Error('Respuesta inexistente en la prueba');
+    record.status = 'FAILED';
+    record.failureReason = data.reason;
+    this.pushEvent(data.caseId, 'RESPONSE_FAILED', data.actorUserId, data.at);
+  }
+
+  async getThreadHeaders(): Promise<ThreadHeaders> {
+    return { lastMessageId: this.lastMessageId, threadRootMessageId: this.lastMessageId };
   }
 
   async listResponses(): Promise<CaseResponseRecord[]> {
@@ -331,11 +358,27 @@ class FakeCases implements CaseRepository {
   }
 }
 
-function makeService() {
+class FakeMailer implements Mailer {
+  readonly configured: boolean;
+  readonly messageIdDomain = 'discol.test';
+  readonly sent: OutgoingMail[] = [];
+  shouldFail = false;
+
+  constructor(configured = true) {
+    this.configured = configured;
+  }
+
+  async send(mail: OutgoingMail): Promise<void> {
+    if (this.shouldFail) throw new Error('connect ECONNREFUSED 127.0.0.1:465');
+    this.sent.push(mail);
+  }
+}
+
+function makeService(mailer: FakeMailer = new FakeMailer()) {
   const repository = new FakeCases();
   const audit = new FakeAudit();
-  const service = new CaseService({ cases: repository, audit, clock: fixedClock });
-  return { service, repository, audit };
+  const service = new CaseService({ cases: repository, audit, clock: fixedClock, mailer });
+  return { service, repository, audit, mailer };
 }
 
 async function createSampleCase(service: CaseService) {
@@ -466,8 +509,8 @@ describe('CaseService', () => {
     ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
-  it('requires a registered response before transitioning to RESPONDIDA', async () => {
-    const { service, audit } = makeService();
+  it('requires a sent response before transitioning to RESPONDIDA', async () => {
+    const { service, audit, mailer } = makeService();
     const created = await createSampleCase(service);
     await service.assign(created.id, { assigneeId: ASSIGNEE_ID }, coordinator, {});
     await service.transition(created.id, { toStatus: 'EN_GESTION' }, coordinator, {});
@@ -476,7 +519,7 @@ describe('CaseService', () => {
       service.transition(created.id, { toStatus: 'RESPONDIDA' }, coordinator, {}),
     ).rejects.toMatchObject({ code: 'CONFLICT' });
 
-    const response = await service.registerResponse(
+    const draft = await service.createResponse(
       created.id,
       {
         subject: 'Respuesta a su solicitud',
@@ -487,8 +530,20 @@ describe('CaseService', () => {
       {},
     );
 
-    expect(response.status).toBe('SENT');
-    expect(audit.events.at(-1)?.action).toBe('RESPONSE_REGISTERED');
+    expect(draft.status).toBe('DRAFT');
+    expect(audit.events.at(-1)?.action).toBe('RESPONSE_DRAFT_CREATED');
+
+    // Un borrador aún no habilita la transición.
+    await expect(
+      service.transition(created.id, { toStatus: 'RESPONDIDA' }, coordinator, {}),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+
+    const sent = await service.sendResponse(created.id, draft.id, coordinator, {});
+    expect(sent.status).toBe('SENT');
+    expect(mailer.sent).toHaveLength(1);
+    expect(mailer.sent[0]?.to).toEqual(['ciudadano@example.com']);
+    expect(mailer.sent[0]?.messageId).toMatch(/^<[^@]+@discol\.test>$/);
+    expect(audit.events.at(-1)?.action).toBe('RESPONSE_SENT');
 
     const transitioned = await service.transition(
       created.id,
@@ -497,6 +552,53 @@ describe('CaseService', () => {
       {},
     );
     expect(transitioned.status).toBe('RESPONDIDA');
+  });
+
+  it('marks the response as FAILED and allows retrying after a delivery error', async () => {
+    const { service, repository, mailer } = makeService();
+    const created = await createSampleCase(service);
+    const draft = await service.createResponse(
+      created.id,
+      {
+        subject: 'Respuesta a su solicitud',
+        bodyText: 'Contenido de la respuesta.',
+        recipients: ['ciudadano@example.com'],
+      },
+      coordinator,
+      {},
+    );
+
+    mailer.shouldFail = true;
+    await expect(service.sendResponse(created.id, draft.id, coordinator, {})).rejects.toMatchObject(
+      { code: 'MAIL_DELIVERY_FAILED', status: 502 },
+    );
+    expect(repository.responses[0]?.status).toBe('FAILED');
+    expect(repository.responses[0]?.failureReason).toContain('ECONNREFUSED');
+
+    mailer.shouldFail = false;
+    const retried = await service.sendResponse(created.id, draft.id, coordinator, {});
+    expect(retried.status).toBe('SENT');
+    expect(retried.failureReason).toBeNull();
+  });
+
+  it('rejects sending when SMTP is not configured', async () => {
+    const { service, repository } = makeService(new FakeMailer(false));
+    const created = await createSampleCase(service);
+    const draft = await service.createResponse(
+      created.id,
+      {
+        subject: 'Respuesta a su solicitud',
+        bodyText: 'Contenido de la respuesta.',
+        recipients: ['ciudadano@example.com'],
+      },
+      coordinator,
+      {},
+    );
+
+    await expect(service.sendResponse(created.id, draft.id, coordinator, {})).rejects.toMatchObject(
+      { code: 'CONFLICT' },
+    );
+    expect(repository.responses[0]?.status).toBe('DRAFT');
   });
 
   it('classifies a pending case with radicado and deadlines', async () => {

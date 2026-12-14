@@ -93,6 +93,7 @@ export interface CaseResponseRecord {
   recipients: string[];
   cc: string[];
   sentAt: Date | null;
+  failureReason: string | null;
   createdAt: Date;
 }
 
@@ -113,6 +114,31 @@ export interface CreateCaseResponseData {
   cc: string[];
   at: Date;
   context: AuditContext;
+}
+
+export interface MarkResponseSentData {
+  responseId: string;
+  caseId: string;
+  actorUserId: string;
+  actorRole: Role;
+  providerMessageId: string;
+  at: Date;
+  context: AuditContext;
+}
+
+export interface MarkResponseFailedData {
+  responseId: string;
+  caseId: string;
+  actorUserId: string;
+  actorRole: Role;
+  reason: string;
+  at: Date;
+  context: AuditContext;
+}
+
+export interface ThreadHeaders {
+  lastMessageId: string | null;
+  threadRootMessageId: string | null;
 }
 
 export interface ClassifyCaseData {
@@ -208,7 +234,10 @@ export interface CaseRepository {
     body: string,
     event?: AddNoteEventData,
   ): Promise<CaseNoteRecord>;
-  createResponse(data: CreateCaseResponseData): Promise<CaseResponseRecord>;
+  createResponseDraft(data: CreateCaseResponseData): Promise<void>;
+  markResponseSent(data: MarkResponseSentData): Promise<void>;
+  markResponseFailed(data: MarkResponseFailedData): Promise<void>;
+  getThreadHeaders(caseId: string): Promise<ThreadHeaders>;
   listResponses(caseId: string): Promise<CaseResponseRecord[]>;
   countSentResponses(caseId: string): Promise<number>;
   listOpenCases(): Promise<CaseRecord[]>;

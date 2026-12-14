@@ -159,8 +159,21 @@ export function createCaseRouter(deps: CaseRouterDeps): Router {
       const actor = req.auth?.user;
       if (!actor) throw unauthorized();
       const id = idSchema.parse(req.params.id);
-      const response = await service.registerResponse(id, req.body, actor, buildAuditContext(req));
+      const response = await service.createResponse(id, req.body, actor, buildAuditContext(req));
       res.status(201).json({ data: response });
+    }),
+  );
+
+  router.post(
+    '/:id/responses/:responseId/send',
+    deps.requirePermission('cases:reply'),
+    asyncHandler(async (req, res) => {
+      const actor = req.auth?.user;
+      if (!actor) throw unauthorized();
+      const id = idSchema.parse(req.params.id);
+      const responseId = idSchema.parse(req.params.responseId);
+      const sent = await service.sendResponse(id, responseId, actor, buildAuditContext(req));
+      res.json({ data: sent });
     }),
   );
 

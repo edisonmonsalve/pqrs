@@ -154,9 +154,9 @@ export const addCaseNoteSchema = z.object({
 export type AddCaseNoteInput = z.infer<typeof addCaseNoteSchema>;
 
 /**
- * Registro de respuesta sin envío SMTP (provisional V1): queda como enviada
- * en la plataforma con sentAt = ahora. La V2 la reemplazará por el envío
- * real con hilo, manteniendo este contrato.
+ * Respuesta enviada por SMTP desde la plataforma (RF-18). El servidor guarda
+ * un borrador, envía en el mismo hilo del correo original y registra el
+ * resultado: SENT con el Message-ID del proveedor, o FAILED con el motivo.
  */
 export const createCaseResponseSchema = z.object({
   subject: z.string().trim().min(3).max(500),
@@ -240,6 +240,7 @@ export interface CaseResponseDto {
   recipients: string[];
   cc: string[];
   sentAt: string | null;
+  failureReason: string | null;
   createdAt: string;
 }
 

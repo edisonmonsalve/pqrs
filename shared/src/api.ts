@@ -7,6 +7,7 @@ export const API_ERROR_CODES = [
   'NOT_FOUND',
   'CONFLICT',
   'RATE_LIMITED',
+  'MAIL_DELIVERY_FAILED',
   'INTERNAL_ERROR',
 ] as const;
 

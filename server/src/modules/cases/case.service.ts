@@ -29,9 +29,10 @@ import {
 } from '@pqr/shared';
 import type { Clock } from '../../infra/clock.js';
 import { isDuplicateEntryError } from '../../infra/db/errors.js';
-import { conflict, forbidden, notFound } from '../../infra/http/errors.js';
+import { AppError, conflict, forbidden, notFound } from '../../infra/http/errors.js';
+import type { Mailer } from '../../infra/mail/mailer.js';
 import type { AuditContext, AuditWriter } from '../audit/audit.types.js';
-import type { CaseRecord, CaseRepository } from './case.types.js';
+import type { CaseRecord, CaseRepository, CaseResponseRecord } from './case.types.js';
 
 /**
  * Plazo provisional cuando no hay regla SLA para cliente/tipo.
@@ -44,6 +45,23 @@ export interface CaseServiceDeps {
   cases: CaseRepository;
   audit: AuditWriter;
   clock: Clock;
+  mailer: Mailer;
+}
+
+function toResponseDto(response: CaseResponseRecord): CaseResponseDto {
+  return {
+    id: response.id,
+    authorId: response.authorId,
+    authorName: response.authorName,
+    status: response.status,
+    subject: response.subject,
+    bodyText: response.bodyText,
+    recipients: response.recipients,
+    cc: response.cc,
+    sentAt: response.sentAt?.toISOString() ?? null,
+    failureReason: response.failureReason,
+    createdAt: response.createdAt.toISOString(),
+  };
 }
 
 function toCaseDto(record: CaseRecord, risk: CaseRisk | null = null): CaseDto {
@@ -94,11 +112,13 @@ export class CaseService {
   private readonly cases: CaseRepository;
   private readonly audit: AuditWriter;
   private readonly clock: Clock;
+  private readonly mailer: Mailer;
 
   constructor(deps: CaseServiceDeps) {
     this.cases = deps.cases;
     this.audit = deps.audit;
     this.clock = deps.clock;
+    this.mailer = deps.mailer;
   }
 
   private async holidaysForYears(years: number[]): Promise<HolidaySet> {
@@ -215,18 +235,7 @@ export class CaseService {
         assignedAt: assignment.assignedAt.toISOString(),
         unassignedAt: assignment.unassignedAt?.toISOString() ?? null,
       })),
-      responses: responses.map((response) => ({
-        id: response.id,
-        authorId: response.authorId,
-        authorName: response.authorName,
-        status: response.status,
-        subject: response.subject,
-        bodyText: response.bodyText,
-        recipients: response.recipients,
-        cc: response.cc,
-        sentAt: response.sentAt?.toISOString() ?? null,
-        createdAt: response.createdAt.toISOString(),
-      })),
+      responses: responses.map(toResponseDto),
     };
   }
 
@@ -438,12 +447,8 @@ export class CaseService {
     };
   }
 
-  /**
-   * Registra una respuesta sin envío SMTP (provisional): queda SENT con
-   * sentAt = ahora y habilita la transición a RESPONDIDA. En V2 este método
-   * será reemplazado por el envío real con hilo.
-   */
-  async registerResponse(
+  /** Guarda una respuesta como borrador; el envío real va en sendResponse. */
+  async createResponse(
     id: string,
     input: CreateCaseResponseInput,
     actor: AuthUser,
@@ -458,8 +463,9 @@ export class CaseService {
       throw conflict('Reabre el caso antes de registrar una respuesta');
     }
 
-    const response = await this.cases.createResponse({
-      id: randomUUID(),
+    const responseId = randomUUID();
+    await this.cases.createResponseDraft({
+      id: responseId,
       caseId: current.id,
       authorId: actor.id,
       actorRole: actor.role,
@@ -471,28 +477,123 @@ export class CaseService {
       context,
     });
 
+    const saved = (await this.cases.listResponses(current.id)).find(
+      (response) => response.id === responseId,
+    );
+    if (!saved) {
+      throw new AppError('INTERNAL_ERROR', 500, 'No se pudo recuperar la respuesta creada');
+    }
+
     await this.audit.record({
       actorUserId: actor.id,
       actorRole: actor.role,
-      action: 'RESPONSE_REGISTERED',
+      action: 'RESPONSE_DRAFT_CREATED',
       entityType: 'case',
       entityId: current.id,
-      after: { responseId: response.id, subject: response.subject },
+      after: { responseId: saved.id, subject: saved.subject },
       ...context,
     });
 
-    return {
-      id: response.id,
-      authorId: response.authorId,
-      authorName: response.authorName,
-      status: response.status,
-      subject: response.subject,
-      bodyText: response.bodyText,
-      recipients: response.recipients,
-      cc: response.cc,
-      sentAt: response.sentAt?.toISOString() ?? null,
-      createdAt: response.createdAt.toISOString(),
-    };
+    return toResponseDto(saved);
+  }
+
+  /**
+   * Envía por SMTP una respuesta en borrador (o fallida, para reintentar),
+   * encadenada al hilo del caso. Éxito: SENT + último Message-ID del caso.
+   * Fallo de entrega: FAILED con motivo y error 502 MAIL_DELIVERY_FAILED.
+   */
+  async sendResponse(
+    caseId: string,
+    responseId: string,
+    actor: AuthUser,
+    context: AuditContext,
+  ): Promise<CaseResponseDto> {
+    const current = await this.cases.findById(caseId);
+    if (!current) {
+      throw notFound('Caso no encontrado');
+    }
+
+    const response = (await this.cases.listResponses(current.id)).find(
+      (candidate) => candidate.id === responseId,
+    );
+    if (!response) {
+      throw notFound('Respuesta no encontrada');
+    }
+
+    if (response.status === 'SENT') {
+      throw conflict('La respuesta ya fue enviada');
+    }
+
+    if (!this.mailer.configured) {
+      throw conflict(
+        'SMTP no configurado: define SMTP_HOST y SMTP_FROM en el entorno para enviar respuestas',
+      );
+    }
+
+    const thread = await this.cases.getThreadHeaders(current.id);
+    const references = [...new Set([thread.threadRootMessageId, thread.lastMessageId])].filter(
+      (value): value is string => Boolean(value),
+    );
+    const providerMessageId = `<${randomUUID()}@${this.mailer.messageIdDomain}>`;
+
+    try {
+      await this.mailer.send({
+        messageId: providerMessageId,
+        to: response.recipients,
+        cc: response.cc,
+        subject: response.subject,
+        text: response.bodyText ?? '',
+        ...(thread.lastMessageId ? { inReplyTo: thread.lastMessageId } : {}),
+        ...(references.length > 0 ? { references } : {}),
+      });
+    } catch (error) {
+      const reason = (error instanceof Error ? error.message : String(error)).slice(0, 1000);
+      await this.cases.markResponseFailed({
+        responseId: response.id,
+        caseId: current.id,
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        reason,
+        at: this.clock.now(),
+        context,
+      });
+      await this.audit.record({
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        action: 'RESPONSE_SEND_FAILED',
+        entityType: 'case',
+        entityId: current.id,
+        after: { responseId: response.id, reason },
+        ...context,
+      });
+      throw new AppError('MAIL_DELIVERY_FAILED', 502, `No se pudo enviar la respuesta: ${reason}`);
+    }
+
+    const at = this.clock.now();
+    await this.cases.markResponseSent({
+      responseId: response.id,
+      caseId: current.id,
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      providerMessageId,
+      at,
+      context,
+    });
+
+    await this.audit.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'RESPONSE_SENT',
+      entityType: 'case',
+      entityId: current.id,
+      after: { responseId: response.id, providerMessageId },
+      ...context,
+    });
+
+    const saved = (await this.cases.listResponses(current.id)).find(
+      (candidate) => candidate.id === response.id,
+    );
+    return toResponseDto(saved ?? { ...response, status: 'SENT', sentAt: at, failureReason: null });
   }
 
   /** Clasifica un caso pendiente (origen correo): asigna cliente/tipo, radicado y plazos. */

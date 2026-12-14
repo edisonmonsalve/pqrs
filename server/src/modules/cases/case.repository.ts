@@ -52,8 +52,11 @@ import type {
   CreatePqrTypeData,
   ListCasesParams,
   ListCasesResult,
+  MarkResponseFailedData,
+  MarkResponseSentData,
   PqrTypeDto,
   SlaRuleRecord,
+  ThreadHeaders,
   TransitionCaseData,
 } from './case.types.js';
 
@@ -300,39 +303,83 @@ export class DrizzleCaseRepository implements CaseRepository {
     return row;
   }
 
-  async createResponse(data: CreateCaseResponseData): Promise<CaseResponseRecord> {
+  async createResponseDraft(data: CreateCaseResponseData): Promise<void> {
+    await this.db.insert(caseResponses).values({
+      id: data.id,
+      caseId: data.caseId,
+      authorId: data.authorId,
+      status: 'DRAFT',
+      subject: data.subject,
+      bodyText: data.bodyText,
+      recipientsJson: data.recipients,
+      ccJson: data.cc,
+    });
+  }
+
+  async markResponseSent(data: MarkResponseSentData): Promise<void> {
     await this.db.transaction(async (tx) => {
-      await tx.insert(caseResponses).values({
-        id: data.id,
-        caseId: data.caseId,
-        authorId: data.authorId,
-        status: 'SENT',
-        subject: data.subject,
-        bodyText: data.bodyText,
-        recipientsJson: data.recipients,
-        ccJson: data.cc,
-        sentAt: data.at,
-      });
+      await tx
+        .update(caseResponses)
+        .set({
+          status: 'SENT',
+          sentAt: data.at,
+          providerMessageId: data.providerMessageId,
+          failureReason: null,
+        })
+        .where(eq(caseResponses.id, data.responseId));
+
+      // El último mensaje del hilo pasa a ser el nuestro: la próxima respuesta
+      // y las contestaciones del cliente se encadenan a él.
+      await tx
+        .update(cases)
+        .set({ lastMessageId: data.providerMessageId })
+        .where(eq(cases.id, data.caseId));
 
       await tx.insert(caseEvents).values({
         caseId: data.caseId,
-        eventType: 'RESPONSE_REGISTERED',
-        actorUserId: data.authorId,
+        eventType: 'RESPONSE_SENT',
+        actorUserId: data.actorUserId,
         actorRole: data.actorRole,
         occurredAt: data.at,
-        afterJson: { responseId: data.id, subject: data.subject },
+        afterJson: { responseId: data.responseId, providerMessageId: data.providerMessageId },
         ip: data.context.ip ?? null,
         userAgent: data.context.userAgent ?? null,
         requestId: data.context.requestId ?? null,
       });
     });
+  }
 
-    const rows = await this.listResponses(data.caseId);
-    const created = rows.find((response) => response.id === data.id);
-    if (!created) {
-      throw new Error('No se pudo recuperar la respuesta recién creada');
-    }
-    return created;
+  async markResponseFailed(data: MarkResponseFailedData): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(caseResponses)
+        .set({ status: 'FAILED', failureReason: data.reason })
+        .where(eq(caseResponses.id, data.responseId));
+
+      await tx.insert(caseEvents).values({
+        caseId: data.caseId,
+        eventType: 'RESPONSE_FAILED',
+        actorUserId: data.actorUserId,
+        actorRole: data.actorRole,
+        occurredAt: data.at,
+        afterJson: { responseId: data.responseId, reason: data.reason },
+        ip: data.context.ip ?? null,
+        userAgent: data.context.userAgent ?? null,
+        requestId: data.context.requestId ?? null,
+      });
+    });
+  }
+
+  async getThreadHeaders(caseId: string): Promise<ThreadHeaders> {
+    const rows = await this.db
+      .select({
+        lastMessageId: cases.lastMessageId,
+        threadRootMessageId: cases.threadRootMessageId,
+      })
+      .from(cases)
+      .where(eq(cases.id, caseId))
+      .limit(1);
+    return rows[0] ?? { lastMessageId: null, threadRootMessageId: null };
   }
 
   async listResponses(caseId: string): Promise<CaseResponseRecord[]> {
@@ -347,6 +394,7 @@ export class DrizzleCaseRepository implements CaseRepository {
         recipientsJson: caseResponses.recipientsJson,
         ccJson: caseResponses.ccJson,
         sentAt: caseResponses.sentAt,
+        failureReason: caseResponses.failureReason,
         createdAt: caseResponses.createdAt,
       })
       .from(caseResponses)
@@ -364,6 +412,7 @@ export class DrizzleCaseRepository implements CaseRepository {
       recipients: Array.isArray(row.recipientsJson) ? (row.recipientsJson as string[]) : [],
       cc: Array.isArray(row.ccJson) ? (row.ccJson as string[]) : [],
       sentAt: row.sentAt,
+      failureReason: row.failureReason,
       createdAt: row.createdAt,
     }));
   }

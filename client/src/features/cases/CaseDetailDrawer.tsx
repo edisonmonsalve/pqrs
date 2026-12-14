@@ -121,14 +121,14 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
         .split(',')
         .map((email) => email.trim())
         .filter(Boolean);
-      return casesApi.registerResponse(caseId as string, {
+      return casesApi.createResponse(caseId as string, {
         subject: responseSubject.trim() || `Re: ${current?.subject ?? 'Su solicitud'}`,
         bodyText: responseBody.trim(),
         recipients: recipients.length > 0 ? recipients : [current?.senderEmail ?? ''],
       });
     },
     onSuccess: async () => {
-      message.success('Respuesta registrada (sin envío por correo)');
+      message.success('Borrador guardado');
       setResponseBody('');
       await invalidate();
     },
@@ -136,6 +136,17 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
       message.error(
         caught instanceof ApiError ? caught.message : 'No se pudo registrar la respuesta',
       );
+    },
+  });
+
+  const sendMutation = useMutation({
+    mutationFn: (responseId: string) => casesApi.sendResponse(caseId as string, responseId),
+    onSuccess: async () => {
+      message.success('Respuesta enviada por correo');
+      await invalidate();
+    },
+    onError: (caught) => {
+      message.error(caught instanceof ApiError ? caught.message : 'No se pudo enviar la respuesta');
     },
   });
 
@@ -322,17 +333,59 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
           <Divider />
           <Typography.Title level={5}>Respuestas registradas</Typography.Title>
           {detail.responses.length === 0 ? (
-            <Typography.Text type="secondary">
-              Aún no hay respuesta registrada. El envío por correo llega en V2.
-            </Typography.Text>
+            <Typography.Text type="secondary">Aún no hay respuestas registradas.</Typography.Text>
           ) : (
             <List
               dataSource={detail.responses}
               renderItem={(response) => (
-                <List.Item>
+                <List.Item
+                  actions={
+                    response.status === 'DRAFT' || response.status === 'FAILED'
+                      ? [
+                          <Popconfirm
+                            key="send"
+                            title="¿Enviar esta respuesta por correo?"
+                            okText="Sí, enviar"
+                            cancelText="Cancelar"
+                            onConfirm={() => sendMutation.mutate(response.id)}
+                          >
+                            <Button
+                              type="primary"
+                              size="small"
+                              loading={sendMutation.isPending}
+                              disabled={!hasPermission('cases:reply')}
+                            >
+                              {response.status === 'FAILED' ? 'Reintentar envío' : 'Enviar'}
+                            </Button>
+                          </Popconfirm>,
+                        ]
+                      : undefined
+                  }
+                >
                   <List.Item.Meta
-                    title={response.subject}
-                    description={`${response.authorName ?? 'Usuario'} · ${formatDateTime(response.sentAt)} · Para: ${response.recipients.join(', ')}`}
+                    title={
+                      <Space>
+                        <span>{response.subject}</span>
+                        <Tag
+                          color={
+                            response.status === 'SENT'
+                              ? 'success'
+                              : response.status === 'FAILED'
+                                ? 'error'
+                                : 'default'
+                          }
+                        >
+                          {response.status === 'SENT'
+                            ? 'Enviada'
+                            : response.status === 'FAILED'
+                              ? 'Fallida'
+                              : response.status === 'PENDING_APPROVAL'
+                                ? 'Pendiente de aprobación'
+                                : 'Borrador'}
+                        </Tag>
+                      </Space>
+                    }
+                    description={`${response.authorName ?? 'Usuario'} · ${formatDateTime(response.sentAt)} · Para: ${response.recipients.join(', ')}${response.failureReason ? ` · Error: ${response.failureReason}` : ''}`}
                   />
                   <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
                     {response.bodyText}
@@ -366,8 +419,11 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
                 loading={responseMutation.isPending}
                 onClick={() => responseMutation.mutate()}
               >
-                Registrar respuesta (sin envío)
+                Guardar borrador
               </Button>
+              <Typography.Text type="secondary">
+                El envío por SMTP se hace desde el botón Enviar de cada borrador.
+              </Typography.Text>
             </Space>
           ) : null}
 

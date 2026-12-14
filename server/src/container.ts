@@ -2,6 +2,7 @@ import { basename, resolve } from 'node:path';
 import { env } from './config/env.js';
 import { systemClock } from './infra/clock.js';
 import { checkDatabase, db } from './infra/db/client.js';
+import { SmtpMailer } from './infra/mail/mailer.js';
 import { Argon2PasswordHasher } from './infra/security/password.js';
 import { JwtTokenService } from './infra/security/tokens.js';
 import { DrizzleAuditWriter } from './modules/audit/audit.repository.js';
@@ -41,6 +42,14 @@ export function createContainer() {
     cases: new DrizzleCaseRepository(db),
     audit,
     clock: systemClock,
+    mailer: new SmtpMailer({
+      host: env.SMTP_HOST,
+      port: env.SMTP_PORT,
+      secure: env.SMTP_SECURE,
+      user: env.SMTP_USER,
+      password: env.SMTP_PASSWORD,
+      from: env.SMTP_FROM,
+    }),
   });
 
   const cwd = process.cwd();

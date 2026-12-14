@@ -85,10 +85,16 @@ export const casesApi = {
     });
   },
 
-  registerResponse(id: string, input: CreateCaseResponseInput) {
+  createResponse(id: string, input: CreateCaseResponseInput) {
     return apiRequest<DataResponse<CaseResponseDto>>(`/cases/${id}/responses`, {
       method: 'POST',
       body: input,
+    });
+  },
+
+  sendResponse(id: string, responseId: string) {
+    return apiRequest<DataResponse<CaseResponseDto>>(`/cases/${id}/responses/${responseId}/send`, {
+      method: 'POST',
     });
   },
 
