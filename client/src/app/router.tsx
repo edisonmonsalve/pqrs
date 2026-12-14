@@ -1,0 +1,73 @@
+import { lazy } from 'react';
+import { Navigate, createBrowserRouter } from 'react-router-dom';
+import { ProtectedRoute } from './ProtectedRoute';
+
+const AppLayout = lazy(async () => ({
+  default: (await import('../layouts/AppLayout')).AppLayout,
+}));
+const CasesPage = lazy(async () => ({
+  default: (await import('../pages/CasesPage')).CasesPage,
+}));
+const DashboardPage = lazy(async () => ({
+  default: (await import('../pages/DashboardPage')).DashboardPage,
+}));
+const LoginPage = lazy(async () => ({
+  default: (await import('../pages/LoginPage')).LoginPage,
+}));
+const NotFoundPage = lazy(async () => ({
+  default: (await import('../pages/NotFoundPage')).NotFoundPage,
+}));
+const ReportsPage = lazy(async () => ({
+  default: (await import('../pages/ReportsPage')).ReportsPage,
+}));
+const UsersPage = lazy(async () => ({
+  default: (await import('../pages/UsersPage')).UsersPage,
+}));
+
+export const router = createBrowserRouter([
+  {
+    path: '/login',
+    element: <LoginPage />,
+  },
+  {
+    path: '/',
+    element: (
+      <ProtectedRoute>
+        <AppLayout />
+      </ProtectedRoute>
+    ),
+    children: [
+      { index: true, element: <Navigate to="/casos" replace /> },
+      { path: 'casos', element: <CasesPage /> },
+      {
+        path: 'tablero',
+        element: (
+          <ProtectedRoute permission="reports:read">
+            <DashboardPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'informes',
+        element: (
+          <ProtectedRoute permission="reports:read">
+            <ReportsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'admin/usuarios',
+        element: (
+          <ProtectedRoute permission="admin:users">
+            <UsersPage />
+          </ProtectedRoute>
+        ),
+      },
+      { path: 'admin', element: <Navigate to="/admin/usuarios" replace /> },
+    ],
+  },
+  {
+    path: '*',
+    element: <NotFoundPage />,
+  },
+]);

@@ -1,0 +1,57 @@
+{
+  "name": "pqr-discol-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plataforma PQR de Discol SAS",
+  "type": "module",
+  "packageManager": "npm@11.21.3",
+  "engines": {
+    "node": ">=24 <27",
+    "npm": ">=11"
+  },
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "predev": "npm run build -w @pqr/shared",
+    "dev": "concurrently --kill-others-on-fail -n shared,server,client -c gray,blue,green \"npm run dev:shared\" \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:shared": "npm run dev -w @pqr/shared",
+    "dev:server": "npm run dev -w @pqr/server",
+    "dev:client": "npm run dev -w @pqr/client",
+    "build": "npm run build -w @pqr/shared && npm run build -w @pqr/server && npm run build -w @pqr/client",
+    "pretypecheck": "npm run build -w @pqr/shared",
+    "typecheck": "npm run typecheck -w @pqr/shared && npm run typecheck -w @pqr/server && npm run typecheck -w @pqr/client",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "pretest": "npm run build -w @pqr/shared",
+    "test": "npm run test -w @pqr/shared && npm run test -w @pqr/server",
+    "db:generate": "npm run build -w @pqr/shared && npm run db:generate -w @pqr/server",
+    "predb:migrate": "npm run build -w @pqr/shared",
+    "db:migrate": "npm run db:migrate -w @pqr/server",
+    "predb:seed": "npm run build -w @pqr/shared",
+    "db:seed": "npm run db:seed -w @pqr/server",
+    "db:studio": "npm run db:studio -w @pqr/server"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.75.0"
+  },
+  "allowScripts": {
+    "argon2@0.45.3": true,
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true
+  }
+}

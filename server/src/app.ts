@@ -1,0 +1,89 @@
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import { pinoHttp } from 'pino-http';
+import { env } from './config/env.js';
+import { errorHandler, notFoundHandler } from './infra/http/error-handler.js';
+import { globalRateLimiter, loginRateLimiter } from './infra/http/rate-limit.js';
+import { requestContext } from './infra/http/request-context.js';
+import { logger } from './infra/logger.js';
+import { createAuthRouter } from './modules/auth/auth.controller.js';
+import { createRequireAuth, requirePermission } from './modules/auth/auth.middleware.js';
+import type { AuthService } from './modules/auth/auth.service.js';
+import { createHealthRouter } from './modules/health/health.routes.js';
+import { createUserRouter } from './modules/users/user.controller.js';
+import type { UserService } from './modules/users/user.service.js';
+
+export interface AppDependencies {
+  authService: AuthService;
+  userService: UserService;
+  checkDatabase: () => Promise<void>;
+}
+
+export function createApp(deps: AppDependencies) {
+  const app = express();
+
+  app.disable('x-powered-by');
+  app.set('trust proxy', env.TRUST_PROXY ? 1 : false);
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: env.CORS_ORIGINS,
+      credentials: true,
+    }),
+  );
+  app.use(requestContext);
+  app.use(express.json({ limit: '1mb' }));
+  app.use(cookieParser());
+  app.use(
+    pinoHttp({
+      logger,
+      autoLogging: {
+        ignore: (req) => req.url?.startsWith('/health') ?? false,
+      },
+      customProps: (req) => ({
+        requestId: (req as unknown as { requestId?: string }).requestId,
+      }),
+    }),
+  );
+
+  app.get('/', (_req, res) => {
+    res.json({ name: 'PQR Discol API', version: '0.1.0' });
+  });
+
+  app.use('/health', createHealthRouter(deps.checkDatabase));
+
+  const requireAuth = createRequireAuth(deps.authService);
+  const api = express.Router();
+  api.use(globalRateLimiter);
+  api.get('/', (_req, res) => {
+    res.json({ data: { name: 'PQR Discol API', version: 'v1' } });
+  });
+  api.use(
+    '/auth',
+    createAuthRouter({
+      service: deps.authService,
+      requireAuth,
+      loginRateLimiter,
+      cookieSecure: env.COOKIE_SECURE,
+      refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS,
+    }),
+  );
+  api.use(
+    '/users',
+    createUserRouter({
+      userService: deps.userService,
+      requireAuth,
+      requirePermission,
+    }),
+  );
+
+  app.use('/api/v1', api);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}

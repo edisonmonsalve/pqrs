@@ -1,0 +1,248 @@
+:root {
+  --pqr-bg: #f6f7f9;
+  --pqr-surface: #ffffff;
+  --pqr-border: #e2e8f0;
+  --pqr-table-head: #f1f5f9;
+  --pqr-text: #0f172a;
+  --pqr-text-secondary: #475569;
+  --pqr-primary: #0b5cad;
+  --pqr-primary-dark: #083f78;
+  --pqr-success-bg: #dcfce7;
+  --pqr-success-text: #166534;
+  --pqr-warning-bg: #fef3c7;
+  --pqr-warning-text: #92400e;
+  --pqr-danger-bg: #fee2e2;
+  --pqr-danger-text: #991b1b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--pqr-bg);
+  color: var(--pqr-text);
+  font-family:
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a {
+  color: var(--pqr-primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--pqr-primary);
+  outline-offset: 2px;
+}
+
+.route-loader {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.login-page {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(420px, 0.95fr);
+  background: var(--pqr-bg);
+}
+
+.login-brand {
+  min-height: 100vh;
+  padding: 64px;
+  color: #ffffff;
+  background:
+    radial-gradient(circle at 85% 15%, rgba(255, 255, 255, 0.16), transparent 34%),
+    linear-gradient(145deg, var(--pqr-primary) 0%, var(--pqr-primary-dark) 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.login-brand__mark {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.login-brand__content {
+  max-width: 560px;
+}
+
+.login-brand__content h1 {
+  margin: 0 0 20px;
+  color: #ffffff;
+  font-size: clamp(32px, 4vw, 52px);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+}
+
+.login-brand__content p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.login-brand__list {
+  display: grid;
+  gap: 14px;
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.login-brand__list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 15px;
+}
+
+.login-brand__list li::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #86efac;
+  flex: 0 0 auto;
+}
+
+.login-brand__footer {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+}
+
+.login-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 32px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+}
+
+.login-card h2 {
+  margin: 0 0 8px !important;
+  font-size: 30px !important;
+  letter-spacing: -0.03em;
+}
+
+.login-card__subtitle {
+  margin-bottom: 28px !important;
+  color: var(--pqr-text-secondary) !important;
+}
+
+.login-card__footer {
+  margin-top: 24px;
+  text-align: center;
+  color: var(--pqr-text-secondary);
+  font-size: 13px;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  border-bottom: 1px solid var(--pqr-border);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  width: 100%;
+}
+
+.app-header__brand {
+  color: var(--pqr-text);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.app-header__brand:hover {
+  color: var(--pqr-primary);
+}
+
+.app-header__menu {
+  flex: 1;
+  min-width: 0;
+  border-bottom: none !important;
+}
+
+.app-content {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 32px;
+}
+
+.page-title {
+  margin: 0 0 8px !important;
+  font-size: 32px !important;
+  letter-spacing: -0.035em;
+}
+
+.page-subtitle {
+  margin: 0 0 24px !important;
+  color: var(--pqr-text-secondary) !important;
+  font-size: 16px;
+}
+
+.users-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 900px) {
+  .login-page {
+    grid-template-columns: 1fr;
+  }
+
+  .login-brand {
+    display: none;
+  }
+
+  .login-panel {
+    padding: 32px 20px;
+  }
+
+  .app-header {
+    gap: 16px;
+    padding: 0 16px !important;
+  }
+
+  .app-header__brand {
+    font-size: 16px;
+  }
+
+  .app-content {
+    padding: 24px 16px;
+  }
+}

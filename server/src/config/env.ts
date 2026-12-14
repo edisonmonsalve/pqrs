@@ -1,0 +1,48 @@
+import { config as loadEnv } from 'dotenv';
+import { resolve } from 'node:path';
+import { z } from 'zod';
+
+loadEnv({
+  path: [resolve(process.cwd(), '.env'), resolve(process.cwd(), '../.env')],
+  quiet: true,
+});
+
+const booleanFromEnv = z
+  .enum(['true', 'false'])
+  .default('false')
+  .transform((value) => value === 'true');
+
+const optionalFromEnv = <T extends z.ZodType>(schema: T) =>
+  z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    schema.optional(),
+  );
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().max(65535).default(3000),
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL es obligatoria'),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET debe tener al menos 32 caracteres'),
+  JWT_ISSUER: z.string().min(1).default('pqr-discol'),
+  JWT_AUDIENCE: z.string().min(1).default('pqr-discol-web'),
+  ACCESS_TOKEN_TTL: z
+    .string()
+    .regex(/^\d+(s|m|h|d)$/, 'ACCESS_TOKEN_TTL debe usar s, m, h o d')
+    .default('15m'),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
+  COOKIE_SECURE: booleanFromEnv,
+  TRUST_PROXY: booleanFromEnv,
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  SEED_ADMIN_EMAIL: optionalFromEnv(z.string().email()),
+  SEED_ADMIN_PASSWORD: optionalFromEnv(z.string().min(12).max(128)),
+});
+
+const parsed = envSchema.parse(process.env);
+
+export const env = {
+  ...parsed,
+  CORS_ORIGINS: parsed.CORS_ORIGIN.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+};
