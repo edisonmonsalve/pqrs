@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Calidad, pruebas y migraciones
+    runs-on: ubuntu-latest
+
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: pqr_test
+          MARIADB_USER: pqr
+          MARIADB_PASSWORD: pqr_dev_password
+          MARIADB_ROOT_PASSWORD: root_dev_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    env:
+      NODE_ENV: test
+      PORT: 3000
+      DATABASE_URL: mysql://pqr:pqr_dev_password@127.0.0.1:3306/pqr_test
+      JWT_SECRET: ci-secret-with-at-least-thirty-two-characters
+      JWT_ISSUER: pqr-discol
+      JWT_AUDIENCE: pqr-discol-web
+      CORS_ORIGIN: http://localhost:5173
+      COOKIE_SECURE: 'false'
+      LOG_LEVEL: silent
+      SEED_ADMIN_EMAIL: admin@discol.test
+      SEED_ADMIN_PASSWORD: admin-password-123
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Formato
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tipos
+        run: npm run typecheck
+
+      - name: Pruebas
+        run: npm test
+
+      - name: Compilación
+        run: npm run build
+
+      - name: Aplicar migraciones
+        run: npm run db:migrate
+
+      - name: Ejecutar semilla
+        run: npm run db:seed
