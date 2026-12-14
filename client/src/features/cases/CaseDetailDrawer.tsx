@@ -1,0 +1,430 @@
+import {
+  App as AntdApp,
+  Button,
+  Descriptions,
+  Divider,
+  Drawer,
+  Empty,
+  Input,
+  List,
+  Popconfirm,
+  Select,
+  Space,
+  Tag,
+  Typography,
+} from 'antd';
+import {
+  CASE_RISK_LABELS,
+  CASE_STATUS_LABELS,
+  CASE_TRANSITIONS,
+  isClosedStatus,
+  type CaseRisk,
+  type CaseStatus,
+  type TransitionCaseInput,
+} from '@pqr/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useAuth } from '../../app/AuthProvider';
+import { casesApi } from '../../shared/api/cases.api';
+import { ApiError } from '../../shared/api/http';
+import { formatDateTime } from '../../shared/utils/format';
+
+interface CaseDetailDrawerProps {
+  caseId: string | null;
+  onClose(): void;
+}
+
+const RISK_COLORS: Record<CaseRisk, string> = {
+  AT_RISK: 'gold',
+  GOAL_BREACHED: 'orange',
+  OVERDUE: 'error',
+};
+
+const STATUS_COLORS: Record<CaseStatus, string> = {
+  RADICADA: 'blue',
+  ASIGNADA: 'purple',
+  EN_GESTION: 'cyan',
+  RESPONDIDA: 'success',
+  CERRADA: 'default',
+  REABIERTA: 'warning',
+};
+
+export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
+  const { message } = AntdApp.useApp();
+  const { hasPermission } = useAuth();
+  const queryClient = useQueryClient();
+  const [assigneeId, setAssigneeId] = useState<string | undefined>(undefined);
+  const [noteBody, setNoteBody] = useState('');
+  const [responseSubject, setResponseSubject] = useState('');
+  const [responseBody, setResponseBody] = useState('');
+  const [responseRecipients, setResponseRecipients] = useState('');
+  const [classifyClientId, setClassifyClientId] = useState<string | undefined>(undefined);
+  const [classifyTypeId, setClassifyTypeId] = useState<string | undefined>(undefined);
+
+  const detailQuery = useQuery({
+    queryKey: ['case', caseId],
+    queryFn: () => casesApi.detail(caseId as string),
+    enabled: caseId !== null,
+  });
+
+  const canAssign = hasPermission('cases:assign');
+  const assignableQuery = useQuery({
+    queryKey: ['assignable-users'],
+    queryFn: () => casesApi.assignableUsers(),
+    enabled: caseId !== null && canAssign,
+  });
+
+  const invalidate = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['cases'] });
+    await queryClient.invalidateQueries({ queryKey: ['case', caseId] });
+  };
+
+  const assignMutation = useMutation({
+    mutationFn: (id: string) => casesApi.assign(caseId as string, { assigneeId: id }),
+    onSuccess: async () => {
+      message.success('Caso asignado correctamente');
+      setAssigneeId(undefined);
+      await invalidate();
+    },
+    onError: (caught) => {
+      message.error(caught instanceof ApiError ? caught.message : 'No se pudo asignar el caso');
+    },
+  });
+
+  const transitionMutation = useMutation({
+    mutationFn: (input: TransitionCaseInput) => casesApi.transition(caseId as string, input),
+    onSuccess: async () => {
+      message.success('Estado del caso actualizado');
+      await invalidate();
+    },
+    onError: (caught) => {
+      message.error(caught instanceof ApiError ? caught.message : 'No se pudo cambiar el estado');
+    },
+  });
+
+  const noteMutation = useMutation({
+    mutationFn: () => casesApi.addNote(caseId as string, { body: noteBody.trim() }),
+    onSuccess: async () => {
+      message.success('Nota agregada');
+      setNoteBody('');
+      await invalidate();
+    },
+    onError: (caught) => {
+      message.error(caught instanceof ApiError ? caught.message : 'No se pudo agregar la nota');
+    },
+  });
+
+  const responseMutation = useMutation({
+    mutationFn: () => {
+      const current = detailQuery.data?.data;
+      const recipients = responseRecipients
+        .split(',')
+        .map((email) => email.trim())
+        .filter(Boolean);
+      return casesApi.registerResponse(caseId as string, {
+        subject: responseSubject.trim() || `Re: ${current?.subject ?? 'Su solicitud'}`,
+        bodyText: responseBody.trim(),
+        recipients: recipients.length > 0 ? recipients : [current?.senderEmail ?? ''],
+      });
+    },
+    onSuccess: async () => {
+      message.success('Respuesta registrada (sin envío por correo)');
+      setResponseBody('');
+      await invalidate();
+    },
+    onError: (caught) => {
+      message.error(
+        caught instanceof ApiError ? caught.message : 'No se pudo registrar la respuesta',
+      );
+    },
+  });
+
+  const classifyMutation = useMutation({
+    mutationFn: () =>
+      casesApi.classify(caseId as string, {
+        clientId: classifyClientId as string,
+        pqrTypeId: classifyTypeId as string,
+      }),
+    onSuccess: async () => {
+      message.success('Caso clasificado y radicado');
+      await invalidate();
+    },
+    onError: (caught) => {
+      message.error(caught instanceof ApiError ? caught.message : 'No se pudo clasificar el caso');
+    },
+  });
+
+  const clientsQuery = useQuery({
+    queryKey: ['clients'],
+    queryFn: () => casesApi.clients(),
+    enabled: caseId !== null,
+  });
+  const typesQuery = useQuery({
+    queryKey: ['pqr-types'],
+    queryFn: () => casesApi.pqrTypes(),
+    enabled: caseId !== null,
+  });
+
+  const detail = detailQuery.data?.data;
+  const canTransition = hasPermission('cases:transition');
+  const nextStatuses = detail
+    ? CASE_TRANSITIONS[detail.status].filter((status) => {
+        if (status === 'ASIGNADA') return false; // Se cubre con la asignación.
+        if (status === 'REABIERTA') return hasPermission('cases:reopen');
+        return true;
+      })
+    : [];
+
+  return (
+    <Drawer
+      title={detail ? `Caso ${detail.radicado ?? ''}`.trim() : 'Detalle del caso'}
+      open={caseId !== null}
+      onClose={onClose}
+      width={640}
+      loading={detailQuery.isLoading}
+      destroyOnHidden
+    >
+      {detailQuery.isError ? (
+        <Empty description="No se pudo cargar el detalle del caso" />
+      ) : !detail ? null : (
+        <div>
+          <Descriptions bordered size="small" column={2}>
+            <Descriptions.Item label="Estado">
+              <Tag color={STATUS_COLORS[detail.status]}>{CASE_STATUS_LABELS[detail.status]}</Tag>
+            </Descriptions.Item>
+            <Descriptions.Item label="Clasificación">
+              {detail.classificationStatus === 'CLASSIFIED' ? 'Clasificado' : 'Por clasificar'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Cliente">{detail.clientName ?? '—'}</Descriptions.Item>
+            <Descriptions.Item label="Tipo de PQR">{detail.pqrTypeName ?? '—'}</Descriptions.Item>
+            <Descriptions.Item label="Peticionario" span={2}>
+              {detail.senderName ? `${detail.senderName} · ` : ''}
+              {detail.senderEmail}
+            </Descriptions.Item>
+            <Descriptions.Item label="Responsable">
+              {detail.assigneeName ?? 'Sin asignar'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Origen">{detail.origin}</Descriptions.Item>
+            <Descriptions.Item label="Recebido">
+              {formatDateTime(detail.receivedAt)}
+            </Descriptions.Item>
+            <Descriptions.Item label="Vencimiento">
+              {formatDateTime(detail.deadlineAt)}
+            </Descriptions.Item>
+            <Descriptions.Item label="Meta interna">
+              {formatDateTime(detail.internalGoalAt)}
+            </Descriptions.Item>
+            <Descriptions.Item label="Riesgo">
+              {detail.risk ? (
+                <Tag color={RISK_COLORS[detail.risk]}>{CASE_RISK_LABELS[detail.risk]}</Tag>
+              ) : (
+                'Sin riesgo'
+              )}
+            </Descriptions.Item>
+            <Descriptions.Item label="Radicado">{detail.radicado ?? '—'}</Descriptions.Item>
+          </Descriptions>
+
+          <Typography.Title level={5} style={{ marginTop: 20 }}>
+            {detail.subject}
+          </Typography.Title>
+
+          {detail.classificationStatus === 'PENDING' && hasPermission('cases:create') ? (
+            <>
+              <Divider />
+              <Typography.Title level={5}>Clasificar caso</Typography.Title>
+              <Space direction="vertical" style={{ width: '100%' }}>
+                <Select
+                  style={{ width: '100%' }}
+                  placeholder="Cliente"
+                  value={classifyClientId}
+                  onChange={setClassifyClientId}
+                  loading={clientsQuery.isFetching}
+                  options={(clientsQuery.data?.data ?? []).map((client) => ({
+                    value: client.id,
+                    label: client.name,
+                  }))}
+                />
+                <Select
+                  style={{ width: '100%' }}
+                  placeholder="Tipo de PQR"
+                  value={classifyTypeId}
+                  onChange={setClassifyTypeId}
+                  loading={typesQuery.isFetching}
+                  options={(typesQuery.data?.data ?? []).map((type) => ({
+                    value: type.id,
+                    label: type.name,
+                  }))}
+                />
+                <Button
+                  type="primary"
+                  disabled={!classifyClientId || !classifyTypeId}
+                  loading={classifyMutation.isPending}
+                  onClick={() => classifyMutation.mutate()}
+                >
+                  Clasificar y radicar
+                </Button>
+              </Space>
+            </>
+          ) : null}
+
+          {canAssign && !isClosedStatus(detail.status) ? (
+            <>
+              <Divider />
+              <Typography.Title level={5}>Asignar responsable</Typography.Title>
+              <Space.Compact style={{ width: '100%' }}>
+                <Select
+                  style={{ flex: 1 }}
+                  placeholder="Selecciona un usuario activo"
+                  value={assigneeId}
+                  onChange={setAssigneeId}
+                  loading={assignableQuery.isFetching}
+                  options={(assignableQuery.data?.data ?? []).map((user) => ({
+                    value: user.id,
+                    label: `${user.fullName} (${user.email})`,
+                  }))}
+                />
+                <Button
+                  type="primary"
+                  disabled={!assigneeId}
+                  loading={assignMutation.isPending}
+                  onClick={() => {
+                    if (assigneeId) assignMutation.mutate(assigneeId);
+                  }}
+                >
+                  Asignar
+                </Button>
+              </Space.Compact>
+            </>
+          ) : null}
+
+          {canTransition && nextStatuses.length > 0 ? (
+            <>
+              <Divider />
+              <Typography.Title level={5}>Cambiar estado</Typography.Title>
+              <Space wrap>
+                {nextStatuses.map((status) => (
+                  <Popconfirm
+                    key={status}
+                    title={`¿Pasar a ${CASE_STATUS_LABELS[status]}?`}
+                    okText="Sí, cambiar"
+                    cancelText="Cancelar"
+                    onConfirm={() => transitionMutation.mutate({ toStatus: status })}
+                  >
+                    <Button loading={transitionMutation.isPending}>
+                      {CASE_STATUS_LABELS[status]}
+                    </Button>
+                  </Popconfirm>
+                ))}
+              </Space>
+            </>
+          ) : null}
+
+          <Divider />
+          <Typography.Title level={5}>Respuestas registradas</Typography.Title>
+          {detail.responses.length === 0 ? (
+            <Typography.Text type="secondary">
+              Aún no hay respuesta registrada. El envío por correo llega en V2.
+            </Typography.Text>
+          ) : (
+            <List
+              dataSource={detail.responses}
+              renderItem={(response) => (
+                <List.Item>
+                  <List.Item.Meta
+                    title={response.subject}
+                    description={`${response.authorName ?? 'Usuario'} · ${formatDateTime(response.sentAt)} · Para: ${response.recipients.join(', ')}`}
+                  />
+                  <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
+                    {response.bodyText}
+                  </Typography.Paragraph>
+                </List.Item>
+              )}
+            />
+          )}
+
+          {hasPermission('cases:reply') && detail.status !== 'CERRADA' ? (
+            <Space direction="vertical" style={{ width: '100%', marginTop: 12 }}>
+              <Input
+                placeholder={`Asunto (predeterminado: Re: ${detail.subject})`}
+                value={responseSubject}
+                onChange={(event) => setResponseSubject(event.target.value)}
+              />
+              <Input
+                placeholder={`Destinatarios separados por coma (predeterminado: ${detail.senderEmail})`}
+                value={responseRecipients}
+                onChange={(event) => setResponseRecipients(event.target.value)}
+              />
+              <Input.TextArea
+                rows={4}
+                placeholder="Texto de la respuesta"
+                value={responseBody}
+                onChange={(event) => setResponseBody(event.target.value)}
+              />
+              <Button
+                type="primary"
+                disabled={!responseBody.trim()}
+                loading={responseMutation.isPending}
+                onClick={() => responseMutation.mutate()}
+              >
+                Registrar respuesta (sin envío)
+              </Button>
+            </Space>
+          ) : null}
+
+          <Divider />
+          <Typography.Title level={5}>Notas y descripción</Typography.Title>
+          {detail.notes.length === 0 ? (
+            <Typography.Text type="secondary">Sin notas registradas.</Typography.Text>
+          ) : (
+            <List
+              dataSource={detail.notes}
+              renderItem={(note) => (
+                <List.Item>
+                  <List.Item.Meta
+                    title={note.authorName ?? 'Usuario'}
+                    description={formatDateTime(note.createdAt)}
+                  />
+                  <Typography.Paragraph style={{ marginBottom: 0 }}>
+                    {note.body}
+                  </Typography.Paragraph>
+                </List.Item>
+              )}
+            />
+          )}
+
+          {hasPermission('cases:note') && detail.status !== 'CERRADA' ? (
+            <Space direction="vertical" style={{ width: '100%', marginTop: 12 }}>
+              <Input.TextArea
+                rows={3}
+                placeholder="Agregar una nota interna"
+                value={noteBody}
+                onChange={(event) => setNoteBody(event.target.value)}
+              />
+              <Button
+                disabled={!noteBody.trim()}
+                loading={noteMutation.isPending}
+                onClick={() => noteMutation.mutate()}
+              >
+                Agregar nota
+              </Button>
+            </Space>
+          ) : null}
+
+          <Divider />
+          <Typography.Title level={5}>Historial</Typography.Title>
+          <List
+            dataSource={detail.events}
+            renderItem={(event) => (
+              <List.Item>
+                <List.Item.Meta
+                  title={event.eventType}
+                  description={`${formatDateTime(event.occurredAt)}${event.actorRole ? ` · ${event.actorRole}` : ''}`}
+                />
+              </List.Item>
+            )}
+          />
+        </div>
+      )}
+    </Drawer>
+  );
+}

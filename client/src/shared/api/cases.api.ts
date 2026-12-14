@@ -1,0 +1,113 @@
+import type {
+  AddCaseNoteInput,
+  AssignableUserDto,
+  AssignCaseInput,
+  CaseDetailDto,
+  CaseDto,
+  CaseNoteDto,
+  CaseResponseDto,
+  CaseRisk,
+  CaseStatus,
+  ClassifyCaseInput,
+  ClientDto,
+  CreateCaseInput,
+  CreateCaseResponseInput,
+  DataResponse,
+  PaginatedResponse,
+  PqrTypeDto,
+  TransitionCaseInput,
+} from '@pqr/shared';
+import { apiRequest } from './http';
+
+export interface ListCasesParams {
+  page: number;
+  pageSize: number;
+  search?: string;
+  status?: CaseStatus;
+  clientId?: string;
+  pqrTypeId?: string;
+  assigneeId?: string;
+  classificationStatus?: 'PENDING' | 'CLASSIFIED';
+  risk?: CaseRisk;
+  unassigned?: boolean;
+}
+
+export const casesApi = {
+  list(params: ListCasesParams) {
+    const searchParams = new URLSearchParams({
+      page: String(params.page),
+      pageSize: String(params.pageSize),
+    });
+
+    if (params.search) searchParams.set('search', params.search);
+    if (params.status) searchParams.set('status', params.status);
+    if (params.clientId) searchParams.set('clientId', params.clientId);
+    if (params.pqrTypeId) searchParams.set('pqrTypeId', params.pqrTypeId);
+    if (params.assigneeId) searchParams.set('assigneeId', params.assigneeId);
+    if (params.classificationStatus) {
+      searchParams.set('classificationStatus', params.classificationStatus);
+    }
+    if (params.risk) searchParams.set('risk', params.risk);
+    if (params.unassigned) searchParams.set('unassigned', 'true');
+
+    return apiRequest<PaginatedResponse<CaseDto>>(`/cases?${searchParams.toString()}`);
+  },
+
+  create(input: CreateCaseInput) {
+    return apiRequest<DataResponse<CaseDto>>('/cases', {
+      method: 'POST',
+      body: input,
+    });
+  },
+
+  detail(id: string) {
+    return apiRequest<DataResponse<CaseDetailDto>>(`/cases/${id}`);
+  },
+
+  assign(id: string, input: AssignCaseInput) {
+    return apiRequest<DataResponse<CaseDto>>(`/cases/${id}/assign`, {
+      method: 'POST',
+      body: input,
+    });
+  },
+
+  transition(id: string, input: TransitionCaseInput) {
+    return apiRequest<DataResponse<CaseDto>>(`/cases/${id}/transition`, {
+      method: 'POST',
+      body: input,
+    });
+  },
+
+  addNote(id: string, input: AddCaseNoteInput) {
+    return apiRequest<DataResponse<CaseNoteDto>>(`/cases/${id}/notes`, {
+      method: 'POST',
+      body: input,
+    });
+  },
+
+  registerResponse(id: string, input: CreateCaseResponseInput) {
+    return apiRequest<DataResponse<CaseResponseDto>>(`/cases/${id}/responses`, {
+      method: 'POST',
+      body: input,
+    });
+  },
+
+  classify(id: string, input: ClassifyCaseInput) {
+    return apiRequest<DataResponse<CaseDto>>(`/cases/${id}/classify`, {
+      method: 'POST',
+      body: input,
+    });
+  },
+
+  assignableUsers() {
+    return apiRequest<DataResponse<AssignableUserDto[]>>('/cases/assignable-users');
+  },
+
+  clients() {
+    return apiRequest<DataResponse<ClientDto[]>>('/cases/clients');
+  },
+
+  pqrTypes() {
+    return apiRequest<DataResponse<PqrTypeDto[]>>('/cases/pqr-types');
+  },
+};
