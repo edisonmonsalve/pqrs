@@ -1,6 +1,6 @@
 # ADR-007 — Ingesta IMAP idempotente y con cuarentena
 
-- **Estado:** propuesto; no implementado en V0
+- **Estado:** implementado provisionalmente (disparo manual por endpoint, sin worker programado); buzón único por entorno
 - **Fecha:** 2026-12-14
 
 ## Contexto

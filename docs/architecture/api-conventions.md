@@ -118,6 +118,7 @@ Las rutas de un módulo no implementado devuelven `NOT_FOUND` hasta que existan.
 | POST   | `/api/v1/cases/:id/responses`    | `cases:reply`      | Registra respuesta sin envío (provisional V1); habilita pasar a `RESPONDIDA`                                                                                                             |
 | POST   | `/api/v1/cases/:id/classify`     | `cases:create`     | Clasifica un caso `PENDING`: cliente/tipo, radicado y plazos                                                                                                                             |
 | POST   | `/api/v1/cases/alerts/run`       | `cases:assign`     | Genera alertas deduplicadas (70/100/OVERDUE) y notificaciones al responsable                                                                                                             |
+| POST   | `/api/v1/cases/ingest-email`     | `cases:create`     | Dispara ingesta IMAP del buzón configurado (`IMAP_*`): crea casos `PENDING` por clasificar; `409` si no está configurado                                                                 |
 
 ### Ejemplo de alta de usuario
 
