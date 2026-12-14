@@ -89,7 +89,12 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
                     title="Contenido HTML del correo"
                     sandbox=""
                     srcDoc={sanitizedHtml}
-                    style={{ width: '100%', height: 420, border: '1px solid #E2E8F0' }}
+                    style={{
+                      width: '100%',
+                      height: 420,
+                      border: '1px solid var(--pqr-border)',
+                      background: '#FFFFFF',
+                    }}
                   />
                 ) : (
                   <Typography.Text type="secondary">

@@ -74,7 +74,7 @@ export function CreateCaseModal({ open, onClose }: CreateCaseModalProps) {
       width={640}
       destroyOnHidden
     >
-      <p style={{ marginTop: 0, color: '#475569' }}>
+      <p style={{ marginTop: 0, color: '#94A3B8' }}>
         Radicación manual provisional. El plazo y la meta interna se calculan con las reglas
         parametrizadas vigentes (días hábiles, sin festivos cargados hasta validarlos con Discol).
       </p>

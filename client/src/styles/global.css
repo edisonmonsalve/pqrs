@@ -858,3 +858,198 @@ body {
     display: none;
   }
 }
+
+/* ------------------------------------------- Dark premium v3 (override) */
+
+:root {
+  --pqr-bg: #070d1b;
+  --pqr-surface: #0f1a2e;
+  --pqr-border: rgba(148, 163, 184, 0.22);
+  --pqr-table-head: #16233a;
+  --pqr-text: #f1f5f9;
+  --pqr-text-strong: #ffffff;
+  --pqr-text-secondary: #94a3b8;
+  --pqr-primary: #a3e635;
+  --pqr-primary-dark: #070d1b;
+  --pqr-navy: #070d1b;
+  --pqr-navy-soft: #16233a;
+  --pqr-ring: rgba(163, 230, 53, 0.45);
+}
+
+body {
+  background:
+    radial-gradient(820px 460px at 94% -8%, rgba(163, 230, 53, 0.13), transparent 65%),
+    radial-gradient(760px 520px at -10% 108%, rgba(34, 211, 238, 0.12), transparent 65%),
+    var(--pqr-bg);
+  background-attachment: fixed;
+}
+
+.page-title {
+  position: relative;
+  padding-bottom: 10px;
+}
+
+.page-title::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 56px;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #a3e635, #22d3ee);
+}
+
+.login-brand {
+  background:
+    radial-gradient(circle at 85% 12%, rgba(163, 230, 53, 0.28), transparent 42%),
+    linear-gradient(160deg, #070d1b 0%, #16233a 100%);
+}
+
+.login-brand__list li::before {
+  background: #a3e635;
+}
+
+.login-card {
+  border-color: rgba(148, 163, 184, 0.25);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 24px 48px rgba(0, 0, 0, 0.45);
+}
+
+/* Píldora flotante oscura */
+
+.float-nav {
+  border-color: rgba(148, 163, 184, 0.25);
+  background: rgba(11, 18, 32, 0.78);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 18px 44px rgba(0, 0, 0, 0.5);
+}
+
+.float-nav__logo {
+  background: linear-gradient(135deg, #a3e635, #22d3ee);
+  color: #0b1220;
+  box-shadow: 0 6px 16px rgba(163, 230, 53, 0.35);
+}
+
+.float-nav__brand-text span {
+  color: #a3e635;
+}
+
+.float-nav__link {
+  color: #cbd5e1;
+}
+
+.float-nav__link:hover {
+  background: rgba(163, 230, 53, 0.12);
+  color: #d9f99d;
+}
+
+.float-nav__link--active {
+  background: linear-gradient(135deg, #a3e635, #22d3ee);
+  color: #0b1220 !important;
+  box-shadow: 0 6px 16px rgba(163, 230, 53, 0.35);
+}
+
+/* Indicadores bento y tarjetas */
+
+.stat-card {
+  border-color: rgba(148, 163, 184, 0.22) !important;
+  background: linear-gradient(160deg, #111c33, #0c1526) !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35) !important;
+}
+
+.stat-card::before {
+  background: linear-gradient(90deg, #a3e635, #22d3ee);
+}
+
+.stat-card .ant-statistic-title {
+  color: #94a3b8 !important;
+  font-weight: 600;
+}
+
+.stat-card .ant-statistic-content {
+  color: #f8fafc;
+}
+
+.cases-filters {
+  border-color: rgba(148, 163, 184, 0.22);
+  background: rgba(15, 26, 46, 0.88);
+  backdrop-filter: blur(10px);
+}
+
+.case-card {
+  border-color: rgba(148, 163, 184, 0.2);
+  background: linear-gradient(160deg, #101b31, #0c1526);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+}
+
+.case-card:hover {
+  border-color: rgba(163, 230, 53, 0.45);
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.4),
+    0 18px 36px rgba(163, 230, 53, 0.14);
+}
+
+.case-card__rail {
+  background: #334155;
+}
+
+.case-card--ok .case-card__rail {
+  background: linear-gradient(180deg, #a3e635, #22d3ee);
+}
+
+.case-card__chip {
+  background: rgba(163, 230, 53, 0.12);
+  color: #d9f99d;
+}
+
+.case-card__side {
+  border-left-color: rgba(148, 163, 184, 0.25);
+}
+
+.case-card__progress {
+  background: rgba(148, 163, 184, 0.22);
+}
+
+.case-card__progress-bar {
+  background: linear-gradient(90deg, #a3e635, #22d3ee);
+}
+
+.cases-pager {
+  border-color: rgba(148, 163, 184, 0.22);
+  background: rgba(15, 26, 46, 0.88);
+}
+
+.module-placeholder {
+  border-color: rgba(148, 163, 184, 0.35);
+  background: var(--pqr-surface);
+}
+
+/* Detalle e hilo */
+
+.case-hero {
+  background: linear-gradient(135deg, #070d1b 0%, #1a2e05 58%, #164e63 130%);
+}
+
+.thread-item::before {
+  background: rgba(148, 163, 184, 0.3);
+}
+
+.thread-item::after {
+  border-color: #0f1a2e;
+  box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.35);
+}
+
+.thread-item--inbound::after {
+  background: #22d3ee;
+}
+
+.thread-item--outbound::after {
+  background: #a3e635;
+}
+
+.email-viewer__band {
+  background: linear-gradient(120deg, #070d1b, #1a2e05 68%, #164e63 130%);
+}

@@ -62,7 +62,7 @@ export function EditUserModal({ user, onClose }: EditUserModalProps) {
       width={520}
     >
       {user ? (
-        <p style={{ marginTop: 0, color: '#475569' }}>
+        <p style={{ marginTop: 0, color: '#94A3B8' }}>
           {user.email}
           <br />
           {user.active

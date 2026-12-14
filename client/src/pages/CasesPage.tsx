@@ -145,8 +145,8 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
                   width: 24,
                   height: 24,
                   borderRadius: 999,
-                  background: '#0D9488',
-                  color: '#FFFFFF',
+                  background: '#A3E635',
+                  color: '#0B1220',
                   fontSize: 11,
                   fontWeight: 700,
                   marginRight: 6,
@@ -157,7 +157,7 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
               {record.assigneeName}
             </>
           ) : (
-            <span style={{ color: '#B45309', fontWeight: 600 }}>Sin asignar</span>
+            <span style={{ color: '#FBBF24', fontWeight: 600 }}>Sin asignar</span>
           )}
         </div>
 
@@ -251,21 +251,21 @@ export function CasesPage() {
           <Statistic
             title="Por clasificar"
             value={pendingCountQuery.data?.meta.total ?? 0}
-            valueStyle={{ color: '#0D9488' }}
+            valueStyle={{ color: '#A3E635' }}
           />
         </Card>
         <Card className="stat-card">
           <Statistic
             title="Sin asignar"
             value={unassignedCountQuery.data?.meta.total ?? 0}
-            valueStyle={{ color: '#92400E' }}
+            valueStyle={{ color: '#FBBF24' }}
           />
         </Card>
         <Card className="stat-card">
           <Statistic
             title="Vencidos"
             value={overdueCountQuery.data?.meta.total ?? 0}
-            valueStyle={{ color: '#DC2626' }}
+            valueStyle={{ color: '#F87171' }}
           />
         </Card>
       </div>
@@ -398,12 +398,12 @@ export function CasesPage() {
           <Button disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}>
             Siguiente
           </Button>
-          <span style={{ color: '#475569' }}>
+          <span style={{ color: '#94A3B8' }}>
             Página {currentPage} de {totalPages} · {total} {total === 1 ? 'caso' : 'casos'}
           </span>
         </Space>
         <Space>
-          <span style={{ color: '#475569' }}>Por página</span>
+          <span style={{ color: '#94A3B8' }}>Por página</span>
           <Select
             value={pageSize}
             onChange={(value) => {

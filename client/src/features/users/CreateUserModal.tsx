@@ -46,7 +46,7 @@ export function CreateUserModal({ open, onClose }: CreateUserModalProps) {
       confirmLoading={mutation.isPending}
       width={520}
     >
-      <p style={{ marginTop: 0, color: '#475569' }}>
+      <p style={{ marginTop: 0, color: '#94A3B8' }}>
         La contraseña temporal debe entregarse por un canal seguro. El usuario podrá iniciar sesión
         de inmediato.
       </p>

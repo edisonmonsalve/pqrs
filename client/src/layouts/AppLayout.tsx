@@ -53,8 +53,8 @@ export function AppLayout() {
         disabled: true,
         label: (
           <div style={{ padding: '4px 0' }}>
-            <div style={{ fontWeight: 600, color: '#0F172A' }}>{user?.fullName}</div>
-            <div style={{ fontSize: 12, color: '#475569' }}>
+            <div style={{ fontWeight: 600, color: '#F1F5F9' }}>{user?.fullName}</div>
+            <div style={{ fontSize: 12, color: '#94A3B8' }}>
               {user ? ROLE_LABELS[user.role] : ''}
             </div>
           </div>
@@ -115,7 +115,10 @@ export function AppLayout() {
                 style={{ display: 'flex', alignItems: 'center', gap: 8, paddingInline: 4 }}
                 aria-label="Abrir menú de usuario"
               >
-                <Avatar size={38} style={{ backgroundColor: '#0D9488', color: '#FFFFFF' }}>
+                <Avatar
+                  size={38}
+                  style={{ backgroundColor: '#A3E635', color: '#0B1220', fontWeight: 700 }}
+                >
                   {initials(user?.fullName)}
                 </Avatar>
                 <span style={{ fontWeight: 600 }}>{user?.fullName}</span>

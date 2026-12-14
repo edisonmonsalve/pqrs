@@ -1,33 +1,35 @@
-import type { ThemeConfig } from 'antd';
+import { theme as antdThemeAlgo, type ThemeConfig } from 'antd';
 
 // Tokens del sistema de diseño persistido en
 // design-system/plataforma-pqr-discol/MASTER.md (ui-ux-pro-max), adaptados a
 // la identidad vigente (ADR-008): cuerpo en Inter; titulares en Archivo
 // (ver regla de tipografía en styles/global.css).
 export const themeTokens = {
-  background: '#F2F7F9',
-  surface: '#FFFFFF',
-  border: '#E2E8F0',
-  tableHeader: '#F1F5F9',
-  text: '#0F172A',
-  textStrong: '#020617',
-  textSecondary: '#475569',
-  primary: '#0D9488',
-  navy: '#0B1220',
+  background: '#070D1B',
+  surface: '#0F1A2E',
+  border: 'rgba(148, 163, 184, 0.22)',
+  tableHeader: '#16233A',
+  text: '#F1F5F9',
+  textStrong: '#FFFFFF',
+  textSecondary: '#94A3B8',
+  primary: '#A3E635',
+  navy: '#070D1B',
   navySoft: '#16233A',
-  successBg: '#DCFCE7',
-  successText: '#166534',
-  warningBg: '#FEF3C7',
-  warningText: '#92400E',
-  dangerBg: '#FEE2E2',
-  dangerText: '#991B1B',
+  successBg: 'rgba(74, 222, 128, 0.14)',
+  successText: '#4ADE80',
+  warningBg: 'rgba(251, 191, 36, 0.14)',
+  warningText: '#FBBF24',
+  dangerBg: 'rgba(248, 113, 113, 0.14)',
+  dangerText: '#F87171',
 } as const;
 
 export const antdTheme: ThemeConfig = {
+  algorithm: antdThemeAlgo.darkAlgorithm,
   token: {
     colorPrimary: themeTokens.primary,
-    colorInfo: themeTokens.primary,
-    colorLink: themeTokens.primary,
+    colorInfo: '#22D3EE',
+    colorLink: '#A3E635',
+    colorTextLightSolid: '#0B1220',
     colorSuccess: themeTokens.successText,
     colorWarning: themeTokens.warningText,
     colorError: themeTokens.dangerText,
@@ -38,7 +40,7 @@ export const antdTheme: ThemeConfig = {
     colorTextSecondary: themeTokens.textSecondary,
     colorBorder: themeTokens.border,
     colorBorderSecondary: themeTokens.border,
-    colorFillAlter: '#F8FAFC',
+    colorFillAlter: '#16233A',
     borderRadius: 12,
     borderRadiusLG: 16,
     controlHeight: 44,
@@ -51,7 +53,7 @@ export const antdTheme: ThemeConfig = {
   },
   components: {
     Layout: {
-      headerBg: themeTokens.surface,
+      headerBg: themeTokens.background,
       bodyBg: themeTokens.background,
       siderBg: themeTokens.navy,
       triggerBg: themeTokens.navySoft,
@@ -77,7 +79,7 @@ export const antdTheme: ThemeConfig = {
     Table: {
       headerBg: themeTokens.tableHeader,
       headerColor: themeTokens.textSecondary,
-      rowHoverBg: '#F0F9FF',
+      rowHoverBg: 'rgba(163, 230, 53, 0.08)',
       cellPaddingBlock: 12,
       cellPaddingInline: 16,
       fontSize: 15,

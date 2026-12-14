@@ -9,7 +9,7 @@ export function NotFoundPage() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: '#F6F7F9',
+        background: 'transparent',
         padding: 24,
       }}
     >

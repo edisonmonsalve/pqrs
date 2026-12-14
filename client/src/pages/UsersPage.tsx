@@ -44,7 +44,7 @@ export function UsersPage() {
       key: 'fullName',
       render: (_, record) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#0F172A' }}>
+          <div style={{ fontWeight: 600, color: '#F1F5F9' }}>
             {record.fullName}
             {record.id === currentUser?.id ? (
               <Tag color="blue" style={{ marginLeft: 8 }}>
@@ -52,7 +52,7 @@ export function UsersPage() {
               </Tag>
             ) : null}
           </div>
-          <div style={{ fontSize: 13, color: '#475569' }}>{record.email}</div>
+          <div style={{ fontSize: 13, color: '#94A3B8' }}>{record.email}</div>
         </div>
       ),
     },
