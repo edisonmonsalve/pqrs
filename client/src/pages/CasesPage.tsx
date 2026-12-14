@@ -1,8 +1,11 @@
 import {
   ArrowRightOutlined,
   ClockCircleOutlined,
+  InboxOutlined,
   PlusOutlined,
   SearchOutlined,
+  UserSwitchOutlined,
+  WarningOutlined,
 } from '@ant-design/icons';
 import {
   CASE_RISKS,
@@ -15,7 +18,7 @@ import {
   type CaseStatus,
 } from '@pqr/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Input, Select, Space, Spin, Statistic, Tag, Typography } from 'antd';
+import { Alert, Button, Input, Select, Skeleton, Space, Tag, Typography } from 'antd';
 import { useState } from 'react';
 import { useAuth } from '../app/AuthProvider';
 import { CaseDetailDrawer } from '../features/cases/CaseDetailDrawer';
@@ -87,9 +90,14 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
             <Tag color={RISK_COLORS[record.risk]}>{CASE_RISK_LABELS[record.risk]}</Tag>
           ) : null}
         </div>
-        <h3 className="case-card__subject" title={record.subject}>
+        <Button
+          type="link"
+          className="case-card__subject-btn"
+          title={record.subject}
+          onClick={onOpen}
+        >
           {record.subject}
-        </h3>
+        </Button>
         <div className="case-card__sender">
           {record.senderName ? `${record.senderName} · ` : ''}
           {record.senderEmail}
@@ -145,8 +153,8 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
                   width: 24,
                   height: 24,
                   borderRadius: 999,
-                  background: '#84CC16',
-                  color: '#0B1220',
+                  background: '#0F766E',
+                  color: '#FFFFFF',
                   fontSize: 11,
                   fontWeight: 700,
                   marginRight: 6,
@@ -157,7 +165,7 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
               {record.assigneeName}
             </>
           ) : (
-            <span style={{ color: '#FBBF24', fontWeight: 600 }}>Sin asignar</span>
+            <span style={{ color: '#CBD5E1', fontWeight: 600 }}>Sin asignar</span>
           )}
         </div>
 
@@ -234,40 +242,108 @@ export function CasesPage() {
   const totalPages = casesQuery.data?.meta.totalPages ?? 1;
   const currentPage = casesQuery.data?.meta.page ?? page;
 
+  const clearFilters = () => {
+    setSearch('');
+    setStatus(undefined);
+    setClientId(undefined);
+    setRisk(undefined);
+    setPendingOnly(false);
+    setUnassignedOnly(false);
+    setPage(1);
+  };
+
+  const hasActiveFilters = Boolean(
+    search || status || clientId || risk || pendingOnly || unassignedOnly,
+  );
+  const selectedClientName = (clientsQuery.data?.data ?? []).find(
+    (client) => client.id === clientId,
+  )?.name;
+
   return (
     <div>
-      <Typography.Title level={2} className="page-title">
-        Bandeja de casos
-      </Typography.Title>
-      <Typography.Paragraph className="page-subtitle">
-        Casos ordenados por vencimiento, con el avance del plazo visible en cada tarjeta.
-      </Typography.Paragraph>
+      <div className="page-head">
+        <span className="page-eyebrow">Operación · Bandeja</span>
+        <Typography.Title level={2} className="page-title">
+          Bandeja de casos
+        </Typography.Title>
+        <Typography.Paragraph className="page-subtitle">
+          Casos ordenados por vencimiento, con el avance del plazo visible en cada tarjeta.
+        </Typography.Paragraph>
+      </div>
 
       <div className="stat-strip">
-        <Card className="stat-card">
-          <Statistic title="Casos (filtro actual)" value={total} />
-        </Card>
-        <Card className="stat-card">
-          <Statistic
-            title="Por clasificar"
-            value={pendingCountQuery.data?.meta.total ?? 0}
-            valueStyle={{ color: '#84CC16' }}
-          />
-        </Card>
-        <Card className="stat-card">
-          <Statistic
-            title="Sin asignar"
-            value={unassignedCountQuery.data?.meta.total ?? 0}
-            valueStyle={{ color: '#FBBF24' }}
-          />
-        </Card>
-        <Card className="stat-card">
-          <Statistic
-            title="Vencidos"
-            value={overdueCountQuery.data?.meta.total ?? 0}
-            valueStyle={{ color: '#F87171' }}
-          />
-        </Card>
+        <button
+          type="button"
+          className="kpi-tile kpi-tile--aqua"
+          onClick={clearFilters}
+          aria-label="Ver todos los casos (limpiar filtros)"
+        >
+          <span className="kpi-tile__icon" aria-hidden="true">
+            <InboxOutlined />
+          </span>
+          <span className="kpi-tile__body">
+            <span className="kpi-tile__value">{total}</span>
+            <span className="kpi-tile__label">Casos</span>
+            <span className="kpi-tile__hint">filtro actual · clic para limpiar</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`kpi-tile kpi-tile--cyan${pendingOnly ? ' is-active' : ''}`}
+          aria-pressed={pendingOnly}
+          onClick={() => {
+            setPendingOnly((value) => !value);
+            setPage(1);
+          }}
+        >
+          <span className="kpi-tile__icon" aria-hidden="true">
+            <ClockCircleOutlined />
+          </span>
+          <span className="kpi-tile__body">
+            <span className="kpi-tile__value">{pendingCountQuery.data?.meta.total ?? 0}</span>
+            <span className="kpi-tile__label">Por clasificar</span>
+            <span className="kpi-tile__hint">requieren cliente y tipo</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`kpi-tile kpi-tile--amber${unassignedOnly ? ' is-active' : ''}`}
+          aria-pressed={unassignedOnly}
+          onClick={() => {
+            setUnassignedOnly((value) => !value);
+            setPage(1);
+          }}
+        >
+          <span className="kpi-tile__icon" aria-hidden="true">
+            <UserSwitchOutlined />
+          </span>
+          <span className="kpi-tile__body">
+            <span className="kpi-tile__value">{unassignedCountQuery.data?.meta.total ?? 0}</span>
+            <span className="kpi-tile__label">Sin asignar</span>
+            <span className="kpi-tile__hint">esperando responsable</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`kpi-tile kpi-tile--red${risk === 'OVERDUE' ? ' is-active' : ''}`}
+          aria-pressed={risk === 'OVERDUE'}
+          onClick={() => {
+            setRisk(risk === 'OVERDUE' ? undefined : 'OVERDUE');
+            setPage(1);
+          }}
+        >
+          <span className="kpi-tile__icon" aria-hidden="true">
+            <WarningOutlined />
+          </span>
+          <span className="kpi-tile__body">
+            <span className="kpi-tile__value">{overdueCountQuery.data?.meta.total ?? 0}</span>
+            <span className="kpi-tile__label">Vencidos</span>
+            <span className="kpi-tile__hint">fuera del plazo legal</span>
+          </span>
+        </button>
       </div>
 
       <div className="cases-filters">
@@ -359,6 +435,81 @@ export function CasesPage() {
         ) : null}
       </div>
 
+      {hasActiveFilters ? (
+        <div className="active-filters" aria-label="Filtros activos">
+          <span style={{ color: '#8FB3AD', fontSize: 14 }}>Filtros:</span>
+          {search ? (
+            <Tag
+              closable
+              onClose={() => {
+                setSearch('');
+                setPage(1);
+              }}
+            >
+              {`“${search}”`}
+            </Tag>
+          ) : null}
+          {status ? (
+            <Tag
+              closable
+              onClose={() => {
+                setStatus(undefined);
+                setPage(1);
+              }}
+            >
+              {CASE_STATUS_LABELS[status]}
+            </Tag>
+          ) : null}
+          {clientId ? (
+            <Tag
+              closable
+              onClose={() => {
+                setClientId(undefined);
+                setPage(1);
+              }}
+            >
+              {selectedClientName ?? 'Cliente'}
+            </Tag>
+          ) : null}
+          {risk ? (
+            <Tag
+              closable
+              onClose={() => {
+                setRisk(undefined);
+                setPage(1);
+              }}
+            >
+              {CASE_RISK_LABELS[risk]}
+            </Tag>
+          ) : null}
+          {pendingOnly ? (
+            <Tag
+              closable
+              onClose={() => {
+                setPendingOnly(false);
+                setPage(1);
+              }}
+            >
+              Por clasificar
+            </Tag>
+          ) : null}
+          {unassignedOnly ? (
+            <Tag
+              closable
+              onClose={() => {
+                setUnassignedOnly(false);
+                setPage(1);
+              }}
+            >
+              Sin asignar
+            </Tag>
+          ) : null}
+          <Button type="link" size="small" onClick={clearFilters}>
+            Limpiar todo
+          </Button>
+        </div>
+      ) : null}
+
       {casesQuery.isError ? (
         <Alert
           type="error"
@@ -375,13 +526,28 @@ export function CasesPage() {
       ) : null}
 
       {casesQuery.isFetching && !casesQuery.data ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
-          <Spin size="large" />
+        <div aria-busy="true" aria-label="Cargando casos">
+          {[0, 1, 2, 3].map((index) => (
+            <div key={index} className="case-skeleton">
+              <Skeleton active paragraph={{ rows: 3 }} />
+            </div>
+          ))}
         </div>
       ) : (casesQuery.data?.data ?? []).length === 0 ? (
-        <Card className="stat-card">
-          <Typography.Text type="secondary">No hay casos con los filtros actuales.</Typography.Text>
-        </Card>
+        <div className="empty-state">
+          <InboxOutlined className="empty-state__icon" aria-hidden="true" />
+          <Typography.Title level={4} style={{ margin: '12px 0 6px' }}>
+            Sin casos por aquí
+          </Typography.Title>
+          <Typography.Text type="secondary">
+            Ningún caso coincide con los filtros actuales.
+          </Typography.Text>
+          {hasActiveFilters ? (
+            <div style={{ marginTop: 14 }}>
+              <Button onClick={clearFilters}>Limpiar filtros</Button>
+            </div>
+          ) : null}
+        </div>
       ) : (
         <div style={{ opacity: casesQuery.isFetching ? 0.6 : 1 }}>
           {(casesQuery.data?.data ?? []).map((record) => (
@@ -398,7 +564,7 @@ export function CasesPage() {
           <Button disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}>
             Siguiente
           </Button>
-          <span style={{ color: '#94A3B8' }}>
+          <span style={{ color: '#94A3B8' }} aria-live="polite">
             Página {currentPage} de {totalPages} · {total} {total === 1 ? 'caso' : 'casos'}
           </span>
         </Space>
