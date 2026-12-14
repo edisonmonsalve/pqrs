@@ -103,11 +103,11 @@ export function CreateUserModal({ open, onClose }: CreateUserModalProps) {
           name="temporaryPassword"
           rules={[
             { required: true, message: 'Define una contraseña temporal' },
-            { min: 12, message: 'Debe tener al menos 12 caracteres' },
+            { min: 8, message: 'Debe tener al menos 8 caracteres' },
             { max: 128, message: 'No puede superar 128 caracteres' },
           ]}
         >
-          <Input.Password placeholder="Mínimo 12 caracteres" autoComplete="new-password" />
+          <Input.Password placeholder="Mínimo 8 caracteres" autoComplete="new-password" />
         </Form.Item>
       </Form>
     </Modal>

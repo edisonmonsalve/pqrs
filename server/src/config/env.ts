@@ -35,7 +35,7 @@ const envSchema = z.object({
   TRUST_PROXY: booleanFromEnv,
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   SEED_ADMIN_EMAIL: optionalFromEnv(z.string().email()),
-  SEED_ADMIN_PASSWORD: optionalFromEnv(z.string().min(12).max(128)),
+  SEED_ADMIN_PASSWORD: optionalFromEnv(z.string().min(8).max(128)),
 });
 
 const parsed = envSchema.parse(process.env);

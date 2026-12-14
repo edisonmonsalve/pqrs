@@ -130,7 +130,7 @@ export function LoginPage() {
               name="password"
               rules={[
                 { required: true, message: 'Ingresa tu contraseña' },
-                { min: 12, message: 'La contraseña debe tener al menos 12 caracteres' },
+                { min: 8, message: 'La contraseña debe tener al menos 8 caracteres' },
               ]}
             >
               <Input.Password
