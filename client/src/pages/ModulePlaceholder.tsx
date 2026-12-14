@@ -1,4 +1,4 @@
-import { Card, Empty, Tag, Typography } from 'antd';
+import { Empty, Tag, Typography } from 'antd';
 
 interface ModulePlaceholderProps {
   title: string;
@@ -13,17 +13,15 @@ export function ModulePlaceholder({ title, version, description }: ModulePlaceho
         {title}
       </Typography.Title>
       <Typography.Paragraph className="page-subtitle">{description}</Typography.Paragraph>
-      <Card>
-        <div style={{ padding: '48px 0' }}>
-          <Empty
-            description={
-              <span>
-                Este módulo se habilita en <Tag color="blue">{version}</Tag>
-              </span>
-            }
-          />
-        </div>
-      </Card>
+      <div className="module-placeholder">
+        <Empty
+          description={
+            <span>
+              Este módulo se habilita en <Tag color="blue">{version}</Tag>
+            </span>
+          }
+        />
+      </div>
     </div>
   );
 }

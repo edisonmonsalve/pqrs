@@ -74,16 +74,7 @@ export function LoginPage() {
       </section>
 
       <main className="login-panel">
-        <div
-          className="login-card"
-          style={{
-            background: '#FFFFFF',
-            padding: 40,
-            borderRadius: 16,
-            border: '1px solid #E2E8F0',
-            boxShadow: '0 18px 50px rgba(15, 23, 42, 0.08)',
-          }}
-        >
+        <div className="login-card">
           <Typography.Title level={2} style={{ margin: 0 }}>
             Iniciar sesión
           </Typography.Title>

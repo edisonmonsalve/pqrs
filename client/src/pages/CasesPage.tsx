@@ -16,6 +16,7 @@ import {
   Input,
   Select,
   Space,
+  Statistic,
   Table,
   Tag,
   Tooltip,
@@ -110,6 +111,19 @@ export function CasesPage() {
   const clientsQuery = useQuery({
     queryKey: ['clients'],
     queryFn: () => casesApi.clients(),
+  });
+
+  const pendingCountQuery = useQuery({
+    queryKey: ['cases-pending-count'],
+    queryFn: () => casesApi.list({ page: 1, pageSize: 1, classificationStatus: 'PENDING' }),
+  });
+  const unassignedCountQuery = useQuery({
+    queryKey: ['cases-unassigned-count'],
+    queryFn: () => casesApi.list({ page: 1, pageSize: 1, unassigned: true }),
+  });
+  const overdueCountQuery = useQuery({
+    queryKey: ['cases-overdue-count'],
+    queryFn: () => casesApi.list({ page: 1, pageSize: 1, risk: 'OVERDUE' }),
   });
 
   const columns: TableProps<CaseDto>['columns'] = [
@@ -215,8 +229,35 @@ export function CasesPage() {
         vigentes.
       </Typography.Paragraph>
 
+      <div className="stat-strip">
+        <Card className="stat-card">
+          <Statistic title="Casos (filtro actual)" value={casesQuery.data?.meta.total ?? 0} />
+        </Card>
+        <Card className="stat-card">
+          <Statistic
+            title="Por clasificar"
+            value={pendingCountQuery.data?.meta.total ?? 0}
+            valueStyle={{ color: '#0369A1' }}
+          />
+        </Card>
+        <Card className="stat-card">
+          <Statistic
+            title="Sin asignar"
+            value={unassignedCountQuery.data?.meta.total ?? 0}
+            valueStyle={{ color: '#92400E' }}
+          />
+        </Card>
+        <Card className="stat-card">
+          <Statistic
+            title="Vencidos"
+            value={overdueCountQuery.data?.meta.total ?? 0}
+            valueStyle={{ color: '#DC2626' }}
+          />
+        </Card>
+      </div>
+
       <Card>
-        <div className="users-toolbar">
+        <div className="cases-filters">
           <Space wrap>
             <Input.Search
               allowClear
