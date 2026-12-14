@@ -90,20 +90,34 @@ Las rutas de un módulo no implementado devuelven `NOT_FOUND` hasta que existan.
 - Los cuerpos tienen límite de 1 MB; los adjuntos se manejarán por una ruta específica en V2.
 - Los mensajes de validación son comprensibles para el usuario final; los detalles técnicos de Zod se envían en `details`.
 
-## 7. Endpoints implementados en V0
+## 7. Endpoints implementados (V0 y casos V1 inicial)
 
-| Método | Ruta                   | Permiso       | Descripción                      |
-| ------ | ---------------------- | ------------- | -------------------------------- |
-| GET    | `/health/live`         | —             | Proceso vivo (sin base de datos) |
-| GET    | `/health/ready`        | —             | Proceso listo; verifica MariaDB  |
-| GET    | `/api/v1`              | —             | Identificación de la API         |
-| POST   | `/api/v1/auth/login`   | —             | Inicio de sesión                 |
-| POST   | `/api/v1/auth/refresh` | cookie        | Rotación de sesión               |
-| POST   | `/api/v1/auth/logout`  | cookie        | Cierre de sesión                 |
-| GET    | `/api/v1/auth/me`      | sesión        | Usuario y permisos               |
-| GET    | `/api/v1/users`        | `admin:users` | Listado paginado y búsqueda      |
-| POST   | `/api/v1/users`        | `admin:users` | Alta de usuario                  |
-| PATCH  | `/api/v1/users/:id`    | `admin:users` | Edición de nombre, rol o estado  |
+| Método | Ruta                             | Permiso            | Descripción                                                                                                                                                                              |
+| ------ | -------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/health/live`                   | —                  | Proceso vivo (sin base de datos)                                                                                                                                                         |
+| GET    | `/health/ready`                  | —                  | Proceso listo; verifica MariaDB                                                                                                                                                          |
+| GET    | `/api/v1`                        | —                  | Identificación de la API                                                                                                                                                                 |
+| POST   | `/api/v1/auth/login`             | —                  | Inicio de sesión                                                                                                                                                                         |
+| POST   | `/api/v1/auth/refresh`           | cookie             | Rotación de sesión                                                                                                                                                                       |
+| POST   | `/api/v1/auth/logout`            | cookie             | Cierre de sesión                                                                                                                                                                         |
+| GET    | `/api/v1/auth/me`                | sesión             | Usuario y permisos                                                                                                                                                                       |
+| GET    | `/api/v1/users`                  | `admin:users`      | Listado paginado y búsqueda                                                                                                                                                              |
+| POST   | `/api/v1/users`                  | `admin:users`      | Alta de usuario                                                                                                                                                                          |
+| PATCH  | `/api/v1/users/:id`              | `admin:users`      | Edición de nombre, rol o estado                                                                                                                                                          |
+| GET    | `/api/v1/cases`                  | `cases:read`       | Bandeja paginada por vencimiento (filtros `status`, `clientId`, `pqrTypeId`, `assigneeId`, `classificationStatus`, `risk`, `unassigned`, `search`); cada caso incluye `risk` provisional |
+| POST   | `/api/v1/cases`                  | `cases:create`     | Radicación manual; genera radicado y calcula plazo/meta interna                                                                                                                          |
+| GET    | `/api/v1/cases/:id`              | `cases:read`       | Detalle con eventos, notas e historial de asignación                                                                                                                                     |
+| POST   | `/api/v1/cases/:id/assign`       | `cases:assign`     | Asigna responsable único; `RADICADA → ASIGNADA`                                                                                                                                          |
+| POST   | `/api/v1/cases/:id/transition`   | `cases:transition` | Transición de estado según la máquina de estados; reapertura exige `cases:reopen`                                                                                                        |
+| GET    | `/api/v1/cases/assignable-users` | `cases:assign`     | Usuarios activos asignables                                                                                                                                                              |
+| GET    | `/api/v1/cases/clients`          | `cases:read`       | Clientes activos (referencia)                                                                                                                                                            |
+| POST   | `/api/v1/cases/clients`          | `admin:clients`    | Alta de cliente                                                                                                                                                                          |
+| GET    | `/api/v1/cases/pqr-types`        | `cases:read`       | Tipos de PQR activos (referencia)                                                                                                                                                        |
+| POST   | `/api/v1/cases/pqr-types`        | `admin:types`      | Alta de tipo de PQR                                                                                                                                                                      |
+| POST   | `/api/v1/cases/:id/notes`        | `cases:note`       | Agrega nota interna (caso no cerrado)                                                                                                                                                    |
+| POST   | `/api/v1/cases/:id/responses`    | `cases:reply`      | Registra respuesta sin envío (provisional V1); habilita pasar a `RESPONDIDA`                                                                                                             |
+| POST   | `/api/v1/cases/:id/classify`     | `cases:create`     | Clasifica un caso `PENDING`: cliente/tipo, radicado y plazos                                                                                                                             |
+| POST   | `/api/v1/cases/alerts/run`       | `cases:assign`     | Genera alertas deduplicadas (70/100/OVERDUE) y notificaciones al responsable                                                                                                             |
 
 ### Ejemplo de alta de usuario
 

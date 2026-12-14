@@ -6,20 +6,21 @@ El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/
 
 ## Estado actual
 
-**V0 — Fundaciones.** La base técnica está montada y verificada con typecheck, lint, pruebas y build. La lógica de negocio de casos, correo e informes todavía no está implementada.
+**V0 — Fundaciones + V1 inicial (casos y bandeja).** La base técnica está montada y verificada con typecheck, lint, pruebas y build. Existe radicación manual de casos, bandeja con filtros y riesgo de vencimiento, asignación, máquina de estados, notas, respuesta registrada (sin envío), clasificación de pendientes y generación deduplicada de alertas, con plazos **provisionales** parametrizables (15 días hábiles, meta interna de 2). Correo e informes todavía no están implementados.
 
-| Área                                                     | Estado                                                                      |
-| -------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Monorepo npm (`shared`, `server`, `client`)              | Funcional                                                                   |
-| API Express 5 + TypeScript, logs, errores, health checks | Funcional                                                                   |
-| MariaDB 11.4: 22 tablas, migración inicial y semilla     | Migración generada; pendiente de ejecutar en un MariaDB real de este equipo |
-| Autenticación JWT corto + refresh rotativo en cookie     | Funcional y probado con dobles                                              |
-| RBAC y permisos compartidos                              | Funcional; matriz pendiente de validar con Discol                           |
-| Gestión de usuarios (RF-30/RF-31)                        | Funcional en API y pantalla React                                           |
-| Login y layout protegido                                 | Funcional                                                                   |
-| Bandeja, detalle, tablero e informes                     | Pantallas informativas; lógica en V1/V3                                     |
-| Ingesta IMAP, SMTP, adjuntos y alertas                   | Diseñados; no implementados                                                 |
-| Docker Compose, Dockerfiles y CI                         | Configurados; Docker no estaba instalado en el equipo de desarrollo         |
+| Área                                                     | Estado                                                                                                                          |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Monorepo npm (`shared`, `server`, `client`)              | Funcional                                                                                                                       |
+| API Express 5 + TypeScript, logs, errores, health checks | Funcional                                                                                                                       |
+| MariaDB 11.4: 22 tablas, migración inicial y semilla     | Migración generada; pendiente de ejecutar en un MariaDB real de este equipo                                                     |
+| Autenticación JWT corto + refresh rotativo en cookie     | Funcional y probado con dobles                                                                                                  |
+| RBAC y permisos compartidos                              | Funcional; matriz pendiente de validar con Discol                                                                               |
+| Gestión de usuarios (RF-30/RF-31)                        | Funcional en API y pantalla React                                                                                               |
+| Login y layout protegido                                 | Funcional                                                                                                                       |
+| Bandeja y detalle de casos                               | Funcional con datos reales (radicación, asignación, transiciones, notas, respuesta registrada, clasificación, riesgo y alertas) |
+| Tablero e informes                                       | Pantallas informativas; lógica en V3                                                                                            |
+| Ingesta IMAP, SMTP, adjuntos y alertas                   | Diseñados; no implementados                                                                                                     |
+| Docker Compose, Dockerfiles y CI                         | Configurados; Docker no estaba instalado en el equipo de desarrollo                                                             |
 
 > **Decisiones abiertas:** plazos exactos, festivos, fórmula de alertas, cierre/reapertura, identidad de correo, matriz de permisos y fórmulas de informes. Están listadas en la revisión y no se presentan como resueltas. La base V0 no depende de ellas, pero V1 sí.
 
@@ -156,6 +157,8 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 - Base `/api/v1`; salud en `/health`.
 - Sesión: `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`.
 - Usuarios: `GET /users`, `POST /users`, `PATCH /users/:id` con permiso `admin:users`.
+- Casos: `GET /cases`, `POST /cases` (radicación manual con radicado), `GET /cases/:id`, `POST /cases/:id/assign`, `POST /cases/:id/transition`, `POST /cases/:id/notes`, `POST /cases/:id/responses` (registro sin envío), `POST /cases/:id/classify`, `POST /cases/alerts/run`; referencias en `GET /cases/clients` y `GET /cases/pqr-types`.
+- Reglas provisionales de casos: plazo 15 días hábiles y meta interna de 2 (desde `sla_rules`/`settings`); riesgo = `AT_RISK` al 70 % de la meta interna, `GOAL_BREACHED` al pasar la meta y `OVERDUE` al pasar el plazo; pasar a `RESPONDIDA` exige una respuesta registrada; las alertas se deduplican por caso y umbral (70/100/OVERDUE).
 - Access token de 15 minutos en memoria; refresh opaco en cookie `httpOnly` con rotación.
 - Errores con `code`, `message`, `requestId` y `details` opcional.
 
@@ -187,12 +190,11 @@ Los tokens de los PNG están aplicados en `client/src/app/theme.ts` y `client/sr
 
 ## Próximos pasos
 
-1. Cerrar con Discol y jurídico las decisiones de la sección 9 de la revisión.
-2. Implementar el módulo de términos y la máquina de estados con pruebas de calendario.
-3. Implementar ingesta IMAP y el flujo "por clasificar" con un corpus real anonimizado.
-4. Completar bandeja y detalle según los diseños y los hallazgos de la revisión.
-5. Añadir pruebas de integración contra MariaDB y E2E del flujo de login.
-6. Ejecutar `docker compose up --build` en un equipo con Docker y verificar la migración real.
+1. Cerrar con Discol y jurídico las decisiones de la sección 9 de la revisión (plazos, festivos, alertas, cierre/reapertura) y cargar el calendario oficial de festivos.
+2. Implementar ingesta IMAP y el flujo "por clasificar" con un corpus real anonimizado (siguiente incremento).
+3. Implementar respuesta SMTP real con hilo y plantillas (V2), reemplazando el registro provisional.
+4. Añadir pruebas de integración contra MariaDB y E2E de los flujos principales.
+5. Ejecutar `docker compose up --build` en un equipo con Docker y verificar la migración real.
 
 ## Documentación
 
