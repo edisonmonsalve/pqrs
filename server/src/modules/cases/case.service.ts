@@ -1401,14 +1401,19 @@ export class CaseService {
       else skipped += 1;
     }
 
-    await this.audit.record({
-      actorUserId: actor.id,
-      actorRole: actor.role,
-      action: 'ALERTS_GENERATED',
-      entityType: 'case',
-      after: { scanned: openCases.length, created, skipped },
-      ...context,
-    });
+    // Como las corridas vacías del worker (ADR-021): la evaluación automática
+    // tras cada ingesta no audita si no creó ninguna alerta. La manual sí.
+    const isScheduledEmptyRun = actor.id === null && created === 0;
+    if (!isScheduledEmptyRun) {
+      await this.audit.record({
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        action: 'ALERTS_GENERATED',
+        entityType: 'case',
+        after: { scanned: openCases.length, created, skipped },
+        ...context,
+      });
+    }
 
     return { scanned: openCases.length, created, skipped };
   }

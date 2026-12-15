@@ -1457,6 +1457,33 @@ describe('CaseService', () => {
     expect(second.skipped).toBe(1);
   });
 
+  it('does not audit scheduled alert runs that create nothing (ADR-031)', async () => {
+    const { service, repository, audit } = makeService();
+    const created = await createSampleCase(service);
+    const stored = repository.cases.get(created.id);
+    if (stored) {
+      stored.status = 'EN_GESTION';
+      stored.assigneeId = ASSIGNEE_ID;
+      stored.receivedAt = new Date('2025-12-29T15:00:00.000Z');
+      stored.internalGoalAt = new Date('2025-12-31T15:00:00.000Z');
+      stored.deadlineAt = new Date('2026-01-19T15:00:00.000Z');
+    }
+
+    const systemActor = { id: null, role: null } as const;
+    const first = await service.generateAlerts(systemActor, {});
+    expect(first.created).toBe(1);
+    const afterFirst = audit.events.filter((e) => e.action === 'ALERTS_GENERATED').length;
+    expect(afterFirst).toBe(1);
+
+    const second = await service.generateAlerts(systemActor, {});
+    expect(second.created).toBe(0);
+    expect(audit.events.filter((e) => e.action === 'ALERTS_GENERATED').length).toBe(1);
+
+    // La ejecución manual sí audita aunque no cree alertas.
+    await service.generateAlerts(coordinator, {});
+    expect(audit.events.filter((e) => e.action === 'ALERTS_GENERATED').length).toBe(2);
+  });
+
   it('downloads an attachment only when it belongs to the case email', async () => {
     const { service, repository, files } = makeService();
     const created = await createSampleCase(service);

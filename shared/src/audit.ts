@@ -10,6 +10,7 @@ export const listAuditEventsQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   action: z.string().trim().max(80).optional(),
   excludeAction: z.string().trim().max(80).optional(),
+  excludeActions: z.string().trim().max(200).optional(),
   entityType: z.string().trim().max(80).optional(),
   actorUserId: z.string().uuid().optional(),
   order: z.enum(['asc', 'desc']).default('desc'),
