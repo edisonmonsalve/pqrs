@@ -18,6 +18,14 @@ export const pool = mysql.createPool({
   charset: 'utf8mb4',
 });
 
+// La aplicación persiste fechas en UTC (timezone: 'Z'). Fijamos también la
+// sesión del servidor en UTC para que NOW()/CURRENT_TIMESTAMP y las funciones
+// de fecha de SQL coincidan con las fechas de la app, sin importar la zona
+// horaria del host o del contenedor.
+pool.on('connection', (connection) => {
+  connection.query("SET SESSION time_zone = '+00:00'");
+});
+
 export const db = drizzle(pool, { schema, mode: 'default' });
 
 export type Database = typeof db;
