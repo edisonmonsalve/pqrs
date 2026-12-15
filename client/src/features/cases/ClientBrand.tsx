@@ -1,10 +1,12 @@
 import { FireOutlined, GlobalOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 
-const LOGO_SOURCES: Record<'acuacar' | 'surtigas', string> = {
+export const CLIENT_LOGO_SOURCES: Record<'acuacar' | 'surtigas', string> = {
   acuacar: '/brands/acuacar-logo.jpg',
   surtigas: '/brands/surtigas-logo.png',
 };
+
+const LOGO_SOURCES = CLIENT_LOGO_SOURCES;
 
 export type ClientBrandKey = 'acuacar' | 'surtigas' | 'generic';
 

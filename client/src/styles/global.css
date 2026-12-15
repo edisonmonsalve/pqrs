@@ -2339,12 +2339,31 @@ h5.ant-typography,
 
 .case-card__watermark {
   position: absolute;
-  right: 150px;
+  left: 42%;
   top: 50%;
-  transform: translateY(-50%) rotate(-8deg);
-  opacity: 0.07;
+  transform: translate(-50%, -50%) rotate(-8deg);
+  opacity: 0.12;
   pointer-events: none;
   z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.case-card__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.case-card__watermark-img {
+  height: 76px;
+  width: auto;
+  max-width: 170px;
+  object-fit: contain;
+  border-radius: 12px;
+  filter: saturate(0.92);
+  display: block;
 }
 
 .case-card__watermark--acuacar {

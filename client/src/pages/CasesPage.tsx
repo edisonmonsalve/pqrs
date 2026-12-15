@@ -42,7 +42,12 @@ import { useAuth } from '../app/AuthProvider';
 import { CaseDetailDrawer } from '../features/cases/CaseDetailDrawer';
 import { CreateCaseModal } from '../features/cases/CreateCaseModal';
 import { BrandedEmpty } from '../components/BrandedEmpty';
-import { ClientBrand, ClientBrandIcon, clientBrandKeyFor } from '../features/cases/ClientBrand';
+import {
+  CLIENT_LOGO_SOURCES,
+  ClientBrand,
+  ClientBrandIcon,
+  clientBrandKeyFor,
+} from '../features/cases/ClientBrand';
 import { casesApi } from '../shared/api/cases.api';
 import { deadlineCountdown, formatDateTime, formatRelativeTime } from '../shared/utils/format';
 
@@ -106,7 +111,18 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
     >
       <span className={`case-card__rail case-card__rail--${brandKey}`} aria-hidden="true" />
       <span className={`case-card__watermark case-card__watermark--${brandKey}`} aria-hidden="true">
-        <ClientBrandIcon brand={brandKey} size={88} />
+        {brandKey !== 'generic' ? (
+          <img
+            src={CLIENT_LOGO_SOURCES[brandKey]}
+            alt=""
+            className="case-card__watermark-img"
+            onError={(event) => {
+              event.currentTarget.style.display = 'none';
+            }}
+          />
+        ) : (
+          <ClientBrandIcon brand={brandKey} size={88} />
+        )}
       </span>
       <div className="case-card__main">
         <div className="case-card__top">
