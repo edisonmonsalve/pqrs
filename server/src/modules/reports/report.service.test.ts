@@ -232,6 +232,29 @@ describe('ReportService (RF-27)', () => {
     expect(summary.byAssignee).toEqual([]);
   });
 
+  it('builds a corporate XLSX workbook from the summary', async () => {
+    const { service } = makeService();
+    const summary = await service.summary({ from: '2026-01-01', to: '2026-01-07' });
+    const buffer = await service.toMonthlyWorkbook(summary);
+
+    // Todo XLSX es un ZIP: debe empezar con la firma PK.
+    expect(buffer.subarray(0, 2).toString('latin1')).toBe('PK');
+
+    const ExcelJS = (await import('exceljs')).default;
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual([
+      'Resumen',
+      'Por cliente',
+      'Por tipo',
+      'Por estado',
+      'Serie diaria',
+    ]);
+    const resumen = workbook.getWorksheet('Resumen')!;
+    expect(String(resumen.getCell('A1').value)).toContain('Discol S.A.S.');
+    expect(resumen.getCell('A4').value).toBe('Casos recibidos en el período');
+  });
+
   it('respects an explicit period over the 30-day default', async () => {
     const { service } = makeService();
 

@@ -10,6 +10,7 @@ import {
   type ReportStatusSliceDto,
   type ReportSummaryDto,
 } from '@pqr/shared';
+import ExcelJS from 'exceljs';
 import type { Clock } from '../../infra/clock.js';
 import type { ReportCaseRow, ReportRepository, ReportSentRow } from './report.types.js';
 
@@ -45,6 +46,49 @@ function resolvePeriod(query: ReportPeriodQuery, now: Date): ReportPeriodDto {
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+const HEADER_FILL = {
+  type: 'pattern' as const,
+  pattern: 'solid' as const,
+  fgColor: { argb: 'FF0F766E' },
+};
+const HEADER_FONT = { name: 'Calibri', bold: true, color: { argb: 'FFFFFFFF' }, size: 11 };
+const TITLE_FONT = { name: 'Calibri', bold: true, size: 15, color: { argb: 'FF04222B' } };
+const SUBTITLE_FONT = { name: 'Calibri', size: 10, color: { argb: 'FF527A73' } };
+const THIN_BORDER = {
+  top: { style: 'thin' as const, color: { argb: 'FFD9E2E0' } },
+  left: { style: 'thin' as const, color: { argb: 'FFD9E2E0' } },
+  bottom: { style: 'thin' as const, color: { argb: 'FFD9E2E0' } },
+  right: { style: 'thin' as const, color: { argb: 'FFD9E2E0' } },
+};
+
+function styleHeaderRow(row: ExcelJS.Row): void {
+  row.font = HEADER_FONT;
+  row.fill = HEADER_FILL;
+  row.alignment = { vertical: 'middle', horizontal: 'center' };
+  row.height = 22;
+  row.eachCell((cell) => {
+    cell.border = THIN_BORDER;
+  });
+}
+
+function addSheetTitle(
+  sheet: ExcelJS.Worksheet,
+  title: string,
+  subtitle: string,
+  columns: number,
+): void {
+  sheet.mergeCells(1, 1, 1, Math.max(2, columns));
+  const titleCell = sheet.getCell(1, 1);
+  titleCell.value = title;
+  titleCell.font = TITLE_FONT;
+
+  sheet.mergeCells(2, 1, 2, Math.max(2, columns));
+  const subtitleCell = sheet.getCell(2, 1);
+  subtitleCell.value = subtitle;
+  subtitleCell.font = SUBTITLE_FONT;
+  sheet.getRow(2).height = 16;
 }
 
 interface GroupAccumulator {
@@ -96,6 +140,133 @@ export class ReportService {
   constructor(deps: ReportServiceDeps) {
     this.reports = deps.reports;
     this.clock = deps.clock;
+  }
+
+  /**
+   * Informe mensual de cumplimiento en XLSX con formato corporativo
+   * (ADR-027): resumen del período, cortes por cliente/tipo/estado y
+   * serie diaria, con definiciones provisionales anotadas al pie.
+   */
+  async toMonthlyWorkbook(summary: ReportSummaryDto): Promise<Buffer> {
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'Discol S.A.S. — Plataforma PQR';
+    workbook.created = new Date(summary.generatedAt);
+
+    const periodLabel = `Período: ${summary.period.from} a ${summary.period.to} · Generado: ${summary.generatedAt.slice(0, 10)}`;
+
+    // --- Resumen ---
+    const resumen = workbook.addWorksheet('Resumen');
+    resumen.columns = [{ width: 38 }, { width: 22 }, { width: 44 }];
+    addSheetTitle(resumen, 'Discol S.A.S. — Informe de cumplimiento PQR', periodLabel, 3);
+    const headerRow = resumen.addRow(['Concepto', 'Valor', 'Definición']);
+    styleHeaderRow(headerRow);
+    const t = summary.totals;
+    const resumenRows: Array<[string, string | number | null, string]> = [
+      ['Casos recibidos en el período', t.received, 'Por fecha de recepción (encabezado Date)'],
+      ['Clasificados del período', t.classified, 'Con cliente/tipo y plazo calculado'],
+      ['Por clasificar del período', t.pendingClassification, 'Recibidos aún sin cliente/tipo'],
+      ['Respuestas enviadas', t.sentResponses, 'Envíos registrados en el período'],
+      ['Envíos dentro del plazo legal', t.onTimeResponses, 'SentAt ≤ fecha límite del caso'],
+      ['Cumplimiento (%)', t.complianceRate, 'En término / medibles (provisional)'],
+      ['Tiempo medio de respuesta (días)', t.avgResponseDays, 'Recepción → primer envío por caso'],
+      ['Abiertos ahora', t.openNow, 'Foto actual, sin filtro de período'],
+      ['Vencidos ahora', t.overdueNow, 'Abiertos con fecha límite pasada'],
+      ['Meta interna vencida ahora', t.goalBreachedNow, 'Abiertos que pasaron la meta interna'],
+      ['En riesgo ahora (70 %)', t.atRiskNow, 'Abiertos al 70 % o más de la meta'],
+      ['Pendientes de clasificar ahora', t.pendingNow, 'Foto actual'],
+    ];
+    for (const [concept, value, definition] of resumenRows) {
+      const row = resumen.addRow([concept, value ?? '—', definition]);
+      row.eachCell((cell) => {
+        cell.border = THIN_BORDER;
+        cell.font = { name: 'Calibri', size: 11 };
+      });
+    }
+    resumen.getRow(4).getCell(2).numFmt = '0.0';
+    resumen.getRow(9).getCell(2).numFmt = '0.0';
+    resumen.getRow(10).getCell(2).numFmt = '0.0';
+    resumen.views = [{ state: 'frozen', ySplit: 3 }];
+
+    // --- Cortes por cliente y tipo ---
+    const addGroupSheet = (name: string, label: string, groups: ReportGroupSliceDto[]) => {
+      const sheet = workbook.addWorksheet(name);
+      sheet.columns = [
+        { width: 26 },
+        { width: 14 },
+        { width: 16 },
+        { width: 16 },
+        { width: 14 },
+        { width: 16 },
+        { width: 16 },
+        { width: 20 },
+      ];
+      addSheetTitle(sheet, `Cumplimiento por ${label}`, periodLabel, 8);
+      const header = sheet.addRow([
+        label,
+        'Recibidos',
+        'Abiertos ahora',
+        'Vencidos ahora',
+        'Enviadas',
+        'En término',
+        'Cumplimiento %',
+        'Tiempo medio (días)',
+      ]);
+      styleHeaderRow(header);
+      for (const group of groups) {
+        const row = sheet.addRow([
+          group.name,
+          group.received,
+          group.openNow,
+          group.overdueNow,
+          group.sentResponses,
+          group.onTimeResponses,
+          group.complianceRate ?? null,
+          group.avgResponseDays ?? null,
+        ]);
+        row.getCell(7).numFmt = '0.0';
+        row.getCell(8).numFmt = '0.0';
+        row.eachCell((cell) => {
+          cell.border = THIN_BORDER;
+          cell.font = { name: 'Calibri', size: 11 };
+        });
+      }
+      sheet.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: 8 } };
+      sheet.views = [{ state: 'frozen', ySplit: 3 }];
+      return sheet;
+    };
+
+    addGroupSheet('Por cliente', 'Cliente', summary.byClient);
+    addGroupSheet('Por tipo', 'Tipo de PQR', summary.byType);
+
+    // --- Por estado ---
+    const estado = workbook.addWorksheet('Por estado');
+    estado.columns = [{ width: 24 }, { width: 16 }, { width: 18 }];
+    addSheetTitle(estado, 'Casos por estado', periodLabel, 3);
+    styleHeaderRow(estado.addRow(['Estado', 'Recibidos', 'Abiertos ahora']));
+    for (const slice of summary.byStatus) {
+      const row = estado.addRow([slice.status, slice.received, slice.openNow]);
+      row.eachCell((cell) => {
+        cell.border = THIN_BORDER;
+        cell.font = { name: 'Calibri', size: 11 };
+      });
+    }
+
+    // --- Serie diaria ---
+    const serie = workbook.addWorksheet('Serie diaria');
+    serie.columns = [{ width: 16 }, { width: 14 }, { width: 14 }];
+    addSheetTitle(serie, 'Recibidos y enviados por día', periodLabel, 3);
+    styleHeaderRow(serie.addRow(['Fecha', 'Recibidos', 'Enviados']));
+    for (const point of summary.series) {
+      const row = serie.addRow([point.date, point.received, point.sent]);
+      row.eachCell((cell) => {
+        cell.border = THIN_BORDER;
+        cell.font = { name: 'Calibri', size: 11 };
+      });
+    }
+    serie.views = [{ state: 'frozen', ySplit: 3 }];
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    return Buffer.from(buffer as ArrayBuffer);
   }
 
   async summary(query: ReportPeriodQuery): Promise<ReportSummaryDto> {

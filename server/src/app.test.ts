@@ -248,6 +248,33 @@ describe('HTTP app', () => {
     expect(invalidPeriod.body.error.code).toBe('VALIDATION_ERROR');
   });
 
+  it('downloads the monthly report as XLSX for authorized reporters', async () => {
+    const reporter: AuthUser = { ...admin, permissions: ['reports:read'] };
+    const app = makeApp(reporter, {}, {}, {
+      summary: async () => ({
+        period: { from: '2026-12-01', to: '2026-12-15' },
+      }),
+      toMonthlyWorkbook: async () => Buffer.from('PK-fake-xlsx'),
+    } as unknown as Partial<ReportService>);
+
+    const response = await request(app)
+      .get('/api/v1/reports/monthly.xlsx?from=2026-12-01&to=2026-12-15')
+      .set('Authorization', 'Bearer valid-token')
+      .buffer(true)
+      .parse((res, callback) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => callback(null, Buffer.concat(chunks)));
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toContain('spreadsheetml.sheet');
+    expect(response.headers['content-disposition']).toContain(
+      'informe-discol_2026-12-01_2026-12-15.xlsx',
+    );
+    expect(response.body.toString('latin1')).toContain('PK-fake-xlsx');
+  });
+
   it('protects the audit viewer and paginates events for auditors', async () => {
     const forbiddenResponse = await request(makeApp(auxiliar))
       .get('/api/v1/audit-events')

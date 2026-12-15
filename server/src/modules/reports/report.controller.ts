@@ -24,5 +24,22 @@ export function createReportRouter(deps: ReportRouterDeps): Router {
     }),
   );
 
+  router.get(
+    '/monthly.xlsx',
+    deps.requirePermission('reports:read'),
+    asyncHandler(async (req, res) => {
+      const query = reportPeriodQuerySchema.parse(req.query);
+      const summary = await deps.reportService.summary(query);
+      const buffer = await deps.reportService.toMonthlyWorkbook(summary);
+      const filename = `informe-discol_${summary.period.from}_${summary.period.to}.xlsx`;
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(buffer);
+    }),
+  );
+
   return router;
 }
