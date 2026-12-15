@@ -42,7 +42,12 @@ import { useAuth } from '../app/AuthProvider';
 import { CaseDetailDrawer } from '../features/cases/CaseDetailDrawer';
 import { CreateCaseModal } from '../features/cases/CreateCaseModal';
 import { BrandedEmpty } from '../components/BrandedEmpty';
-import { CLIENT_LOGO_SOURCES, ClientBrand, clientBrandKeyFor } from '../features/cases/ClientBrand';
+import {
+  CLIENT_LOGO_SOURCES,
+  ClientBrand,
+  ClientBrandIcon,
+  clientBrandKeyFor,
+} from '../features/cases/ClientBrand';
 import { casesApi } from '../shared/api/cases.api';
 import { deadlineCountdown, formatDateTime, formatRelativeTime } from '../shared/utils/format';
 
@@ -93,12 +98,55 @@ interface CaseCardProps {
   onOpen(): void;
 }
 
+/** Anillo de avance del plazo (ADR-037): porcentaje legible sin leer la barra. */
+function DeadlineRing({ progress, overdue }: { progress: number; overdue: boolean }) {
+  const radius = 24;
+  const circumference = 2 * Math.PI * radius;
+  return (
+    <svg
+      className="case-card__ring"
+      width="56"
+      height="56"
+      viewBox="0 0 56 56"
+      role="img"
+      aria-label={`${progress}% del plazo`}
+    >
+      <circle
+        cx="28"
+        cy="28"
+        r={radius}
+        fill="none"
+        strokeWidth="5"
+        className="case-card__ring-track"
+      />
+      <circle
+        cx="28"
+        cy="28"
+        r={radius}
+        fill="none"
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeDasharray={circumference}
+        strokeDashoffset={
+          circumference - (circumference * Math.min(100, Math.max(0, progress))) / 100
+        }
+        transform="rotate(-90 28 28)"
+        className={`case-card__ring-bar${overdue ? ' case-card__ring-bar--overdue' : ''}`}
+      />
+      <text x="28" y="31.5" textAnchor="middle" className="case-card__ring-text">
+        {progress}%
+      </text>
+    </svg>
+  );
+}
+
 function CaseCard({ record, onOpen }: CaseCardProps) {
   const progress = deadlineProgress(record);
   const countdown = deadlineCountdown(record.deadlineAt);
   const originLabel =
     record.origin === 'EMAIL' ? 'Correo' : record.origin === 'MANUAL' ? 'Manual' : 'Migrado';
   const brandKey = clientBrandKeyFor(record.clientName);
+  const [logoError, setLogoError] = useState(false);
 
   return (
     <article
@@ -120,6 +168,30 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
           />
         </span>
       ) : null}
+      <div className="case-card__brand-col">
+        {brandKey !== 'generic' && !logoError ? (
+          <span className="case-card__brand-tile" aria-hidden="true">
+            <img
+              src={CLIENT_LOGO_SOURCES[brandKey]}
+              alt=""
+              className="case-card__brand-logo"
+              onError={() => setLogoError(true)}
+            />
+          </span>
+        ) : (
+          <span
+            className={`case-card__brand-tile case-card__brand-tile--${brandKey}`}
+            aria-hidden="true"
+          >
+            <ClientBrandIcon brand={brandKey} size={26} />
+          </span>
+        )}
+        <span
+          className={`case-card__brand-name${record.clientName ? '' : ' case-card__brand-name--muted'}`}
+        >
+          {record.clientName ?? 'Por clasificar'}
+        </span>
+      </div>
       <div className="case-card__main">
         <div className="case-card__top">
           {record.isUnread ? (
@@ -151,11 +223,6 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
           <span className="case-card__received"> · {formatRelativeTime(record.receivedAt)}</span>
         </div>
         <div className="case-card__chips">
-          {record.clientName ? (
-            <span className="case-card__chip">
-              <ClientBrand clientName={record.clientName} showLabel />
-            </span>
-          ) : null}
           <span className="case-card__chip">{record.pqrTypeName ?? 'Sin tipo'}</span>
           <span className="case-card__chip">{originLabel}</span>
         </div>
@@ -164,36 +231,24 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
       <div className="case-card__side">
         {record.deadlineAt ? (
           <>
-            {countdown ? (
-              <div
-                className={`case-card__countdown${countdown.overdue ? ' case-card__countdown--overdue' : ''}`}
-              >
-                <ClockCircleOutlined style={{ marginRight: 6 }} />
-                {countdown.text}
-              </div>
-            ) : null}
-            <div className="case-card__meta">Vence {formatDateTime(record.deadlineAt)}</div>
-            {progress !== null ? (
-              <>
-                <div
-                  className="case-card__progress"
-                  role="progressbar"
-                  aria-valuenow={progress}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label="Avance del plazo"
-                >
-                  <div className="case-card__progress-bar" style={{ width: `${progress}%` }} />
-                </div>
+            <div className="case-card__deadline-row">
+              {progress !== null ? (
+                <DeadlineRing progress={progress} overdue={Boolean(countdown?.overdue)} />
+              ) : null}
+              <div>
+                {countdown ? (
+                  <div
+                    className={`case-card__countdown${countdown.overdue ? ' case-card__countdown--overdue' : ''}`}
+                  >
+                    {countdown.text}
+                  </div>
+                ) : null}
+                <div className="case-card__meta">Vence {formatDateTime(record.deadlineAt)}</div>
                 <div className="case-card__meta">
-                  {progress}% del plazo · Meta interna {formatDateTime(record.internalGoalAt)}
+                  Meta interna {formatDateTime(record.internalGoalAt)}
                 </div>
-              </>
-            ) : (
-              <div className="case-card__meta">
-                Meta interna {formatDateTime(record.internalGoalAt)}
               </div>
-            )}
+            </div>
           </>
         ) : (
           <div className="case-card__meta">Sin plazo calculado</div>
