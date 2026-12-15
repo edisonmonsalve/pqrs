@@ -7,17 +7,17 @@ objetivo del proyecto es `mariadb:11.4` LTS.
 
 ## Topología local
 
-| Elemento           | Valor                                                          |
-| ------------------ | -------------------------------------------------------------- |
-| Servidor           | `mariadbd.exe` (puerto `3306`, escucha solo en `127.0.0.1`)    |
-| Datadir            | `data\mariadb\`                                                |
-| Base / usuario app | `pqr` / `pqr` (contraseña en `.env`, no en este documento)     |
-| Cliente visual     | HeidiSQL (`127.0.0.1:3306`, usuario `pqr`, base `pqr`)         |
-| Log de errores     | `data\mariadb.err.log`                                         |
-| Slow query log     | `data\mariadb-slow.log` (umbral `0.5 s`)                       |
-| Respaldos          | `data\backups\pqr_AAAAMMDD_HHMMSS.sql.gz`                      |
-| Archivos de correo | `data\uploads\` (`.eml`, HTML y adjuntos; fuera del dump)      |
-| Salud de la API    | `GET /health/live`, `GET /health/ready` (comprueba `SELECT 1`) |
+| Elemento           | Valor                                                              |
+| ------------------ | ------------------------------------------------------------------ |
+| Servidor           | `mariadbd.exe` (puerto `3306`, escucha solo en `127.0.0.1`)        |
+| Datadir            | `data\mariadb\`                                                    |
+| Base / usuario app | `pqr` / `pqr` (contraseña en `.env`, no en este documento)         |
+| Cliente visual     | HeidiSQL (`127.0.0.1:3306`, usuario `pqr`, base `pqr`)             |
+| Log de errores     | `data\mariadb.err.log`                                             |
+| Slow query log     | `data\mariadb-slow.log` (umbral `0.5 s`)                           |
+| Respaldos          | `data\backups\pqr_AAAAMMDD_HHMMSS.sql.gz`                          |
+| Archivos de correo | `data\uploads\` (`.eml`, HTML y blobs de adjuntos; fuera del dump) |
+| Salud de la API    | `GET /health/live`, `GET /health/ready` (comprueba `SELECT 1`)     |
 
 La configuración activa del servidor local está en `data\mariadb\my.ini`
 (fuera de Git). El contenedor equivalente está en `docker-compose.yml`.
@@ -35,6 +35,7 @@ La configuración activa del servidor local está en `data\mariadb\my.ini`
 | Índices faltantes en filtros/hilos           | `EXPLAIN` de la bandeja por `classification_status` hacía scan completo (`type=ALL`, 401 filas). Búsquedas de hilo `WHERE message_id IN (...)` y `last_message_id/thread_root_message_id IN (...)` también escaneaban tablas completas; `provider_message_id` no tenía índice.                         | Migración `0001_handy_titanium_man.sql`: `cases_classification_deadline_idx (classification_status, deadline_at)`, `cases_last_message_idx (last_message_id(191))`, `cases_thread_root_message_idx (thread_root_message_id(191))`, `email_messages_message_id_idx (message_id(191))`, `case_responses_provider_message_idx (provider_message_id(191))`. Tras migrar: `range`/`ref`/`index_merge` con 1–2 filas estimadas.                                                                                                                            |
 | Sin respaldo automatizado                    | No existía carpeta ni script de respaldo.                                                                                                                                                                                                                                                              | `scripts\backup-mariadb.ps1`: `mariadb-dump` con `--single-transaction`, `--quick`, `--routines`, `--triggers`, `--events`, `--hex-blob`, salida comprimida gzip y rotación (7 por defecto). Verificado: archivo legible, 23 `CREATE TABLE`; con el HTML ya externalizado el respaldo baja de ~172 MB a ~0,62 MB en ~2,8 s.                                                                                                                                                                                                                          |
 | HTML de correos inflando la base             | `email_messages` ocupaba ~247,5 MB para 400 correos porque guardaba `body_html` completo (382 correos con HTML, ~241 MiB de texto, imágenes `data:image` base64). Respaldos de ~172 MB comprimidos.                                                                                                    | Migración expand/contract: `0002_left_boomer.sql` agrega `body_html_path`; `npm run db:externalize-email-html` movió los 382 HTML a `data/uploads/<caseId>/<emailId>.html` y limpió `body_html`; `0003_free_baron_strucker.sql` elimina la columna; `OPTIMIZE TABLE email_messages` recuperó espacio. La tabla queda en ~3,8 MB y la base completa en ~5,8 MB de datos + 1,8 MB de índices. Verificación: 2.876 claves referenciadas en BD = 2.876 archivos en disco, 0 faltantes y 0 huérfanos; 18 correos no tenían HTML.                          |
+| HTML e imágenes duplicadas en archivos       | Tras externalizar, los 382 HTML pesaban ~235,3 MiB porque 245 correos embebían 2.778 imágenes `data:image` (~226 MiB base64) que repetían adjuntos del mismo correo (169,5 MB binarios). Los 2.094 adjuntos ocupaban 281,9 MiB en archivos por correo, con 723 hashes únicos (265 MiB).                | `npm run db:optimize-email-assets`: 245 HTML reescritos (2.778 imágenes → URLs internas de adjunto, 0 sin coincidencia), HTML 235,3 → 9,4 MiB; 2.094 adjuntos normalizados a 723 blobs por SHA-256 (265 MiB, 16,8 MiB deduplicados). `data/uploads` pasó de 2.876 a 1.505 archivos (675,2 MiB = 400 `.eml` + 382 HTML + 723 blobs), con 0 faltantes, 0 huérfanos y 0 hashes incorrectos. La segunda ejecución hizo 0 cambios. Ver ADR-009.                                                                                                           |
 | Tablas y relaciones                          | 23 tablas InnoDB; `mariadb-check` sobre tablas núcleo: `OK`; sin adjuntos, correos ni eventos huérfanos.                                                                                                                                                                                               | Sin cambios. Se ejecutó `ANALYZE TABLE` sobre las tablas con datos tras la migración.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Versión local                                | MariaDB `13.1.2` (línea Innovation, no LTS) frente a `11.4` LTS definida en ADR-002 y Compose.                                                                                                                                                                                                         | Se documenta como brecha de paridad; no se degrada la instancia local con datos existentes. Planificar migración/restauración a 11.4 LTS antes de producción.                                                                                                                                                                                                                                                                                                                                                                                        |
 
@@ -50,6 +51,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\register-mariadb-service.ps1
 
 # Respaldo comprimido (conserva 7 por defecto; -Keep N para cambiar retención)
 powershell -ExecutionPolicy Bypass -File .\scripts\backup-mariadb.ps1
+
+# Optimizar HTML e imágenes históricos (idempotente; respaldar antes y sin ingesta activa)
+npm run db:optimize-email-assets
 ```
 
 Clientes de línea de comandos (se instalan con MariaDB; no están en `PATH`):
@@ -92,8 +96,8 @@ controlada:
    `email_messages`, `users`).
 
 El respaldo lógico de MariaDB **no incluye** los archivos de `data/uploads`
-(crudos `.eml`, HTML y adjuntos); al restaurar en otro entorno hay que copiar
-también esa carpeta, o configurar `UPLOAD_DIR` al volumen que corresponda.
+(crudos `.eml`, HTML y blobs de adjuntos); al restaurar en otro entorno hay que
+copiar también esa carpeta, o configurar `UPLOAD_DIR` al volumen que corresponda.
 Los metadatos y las rutas relativas viven en la base, así que una base sin sus
 archivos deja el visor HTML y las descargas sin contenido. Para producción,
 respaldar ambos de forma coordinada.
@@ -133,21 +137,25 @@ credenciales de aplicación). En una consola de administrador/root:
 
 ## Rendimiento y datos: recomendaciones
 
-- **HTML de correos fuera de la base (resuelto).** El cuerpo HTML ya no se
-  guarda en `email_messages`: está en `data/uploads/<caseId>/<emailId>.html`
-  y la base solo conserva `body_html_path`. La tabla bajó de ~247,5 MB a
-  ~3,8 MB y el respaldo de ~172 MB a ~0,62 MB. El visor pide el HTML bajo
-  demanda con `GET /api/v1/cases/:id/emails/:emailId/html`. Queda como mejora
-  futura reducir la duplicación de imágenes dentro del HTML (las imágenes
-  `data:image` base64 siguen pesando ~235 MB en los archivos HTML, además de
-  los adjuntos): convertir esas referencias a `cid:`/URL autenticada o
-  almacenar el HTML con imágenes externas, con prueba de aceptación del visor.
+- **HTML e imágenes de correos (resuelto).** El cuerpo HTML ya no se guarda en
+  `email_messages`: está en `data/uploads/<caseId>/<emailId>.html` y la base
+  solo conserva `body_html_path`. La tabla bajó de ~247,5 MB a ~3,8 MB y el
+  respaldo de ~172 MB a ~0,62 MB. El visor pide el HTML bajo demanda con
+  `GET /api/v1/cases/:id/emails/:emailId/html`. `npm run db:optimize-email-assets`
+  reescribió 245 HTML (2.778 `data:image` → URLs internas de adjuntos, 0 sin
+  coincidencia; 235,3 → 9,4 MiB) y normalizó 2.094 adjuntos a 723 blobs
+  direccionados por SHA-256 (281,9 → 265 MiB); el visor carga esos adjuntos
+  autenticados como `object URLs` antes de mostrar el HTML saneado en el iframe
+  `sandbox` (ADR-009). La migración no se ejecuta automáticamente en
+  `db:migrate` porque no cambia el esquema: en instalaciones existentes debe
+  ejecutarse una vez con respaldo previo y sin ingesta activa; es idempotente.
 - **Archivos de correo y respaldo.** `data/uploads` no está en Git y hoy
-  tampoco en el dump lógico; el script de respaldo solo cubre MariaDB. Definir
-  copia de esa carpeta (o del volumen `uploads_data`) y su retención antes de
-  producción. En Docker, la API usa `UPLOAD_DIR=/app/uploads` con el volumen
-  `uploads_data`; en local el valor por defecto es `data/uploads` (se puede
-  cambiar con `UPLOAD_DIR`).
+  tampoco en el dump lógico; el script de respaldo solo cubre MariaDB. Tras la
+  optimización son 1.505 archivos / 675,2 MiB (400 `.eml`, 382 HTML y 723
+  blobs). Definir copia de esa carpeta (o del volumen `uploads_data`) y su
+  retención antes de producción. En Docker, la API usa `UPLOAD_DIR=/app/uploads`
+  con el volumen `uploads_data`; en local el valor por defecto es `data/uploads`
+  (se puede cambiar con `UPLOAD_DIR`).
 - **Búsqueda textual.** Los filtros de la bandeja usan `LIKE '%texto%'`, que no
   puede usar índices B-tree. Si el volumen crece, migrar a índice `FULLTEXT`
   en `cases(subject, sender_email, sender_name, radicado)` y adaptar la
@@ -185,7 +193,9 @@ credenciales de aplicación). En una consola de administrador/root:
   `exit 0`, archivo UTF-8 creado, `body_html_path` asignado, columna eliminada
   y 4 migraciones; la segunda ejecución fue idempotente y una base nueva quedó
   con 23 tablas y 4 migraciones. `npm run db:externalize-email-html` sigue
-  disponible como ejecución manual idempotente.
+  disponible como ejecución manual idempotente. `npm run db:optimize-email-assets`
+  tampoco cambia el esquema: dejó los 382 HTML en 9,4 MiB, normalizó los 2.094
+  adjuntos a 723 blobs y en una segunda corrida no tuvo cambios; ver ADR-009.
 
 ## Criterios de verificación rápida
 
