@@ -6,6 +6,7 @@ import {
   CASE_STATUS_LABELS,
   computeCaseRisk,
   isClosedStatus,
+  renderResponseTemplateText,
   toDateKey,
   type AddCaseNoteInput,
   type AlertRunDto,
@@ -26,6 +27,8 @@ import {
   type HolidaySet,
   type ListCasesQuery,
   type PqrTypeDto,
+  type ResponseTemplateDto,
+  type ResponseTemplateVariables,
   type TransitionCaseInput,
 } from '@pqr/shared';
 import type { Clock } from '../../infra/clock.js';
@@ -34,7 +37,12 @@ import { AppError, conflict, forbidden, notFound } from '../../infra/http/errors
 import type { Mailer } from '../../infra/mail/mailer.js';
 import type { AttachmentStorage } from '../mail-ingest/mail-ingest.types.js';
 import type { AuditContext, AuditWriter } from '../audit/audit.types.js';
-import type { CaseRecord, CaseRepository, CaseResponseRecord } from './case.types.js';
+import type {
+  CaseRecord,
+  CaseRepository,
+  CaseResponseRecord,
+  ResponseTemplateRecord,
+} from './case.types.js';
 
 /**
  * Plazo provisional cuando no hay regla SLA para cliente/tipo.
@@ -527,6 +535,51 @@ export class CaseService {
     };
   }
 
+  /** Variables de plantilla (RF-19) con los datos actuales del caso. */
+  private templateVariables(current: CaseRecord): ResponseTemplateVariables {
+    return {
+      radicado: current.radicado ?? '',
+      nombre: current.senderName ?? current.senderEmail,
+      correo: current.senderEmail,
+      cliente: current.clientName ?? '',
+      tipo: current.pqrTypeName ?? '',
+      asunto: current.subject,
+      fecha: current.receivedAt.toISOString().slice(0, 10),
+      fechaLimite: current.deadlineAt?.toISOString().slice(0, 10) ?? '',
+    };
+  }
+
+  private toTemplateDto(record: ResponseTemplateRecord): ResponseTemplateDto {
+    return {
+      id: record.id,
+      clientId: record.clientId,
+      clientName: record.clientName,
+      clientCode: record.clientCode,
+      pqrTypeId: record.pqrTypeId,
+      pqrTypeName: record.pqrTypeName,
+      pqrTypeCode: record.pqrTypeCode,
+      name: record.name,
+      subject: record.subject,
+      body: record.body,
+      active: record.active,
+      createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+    };
+  }
+
+  /** Plantillas activas que aplican al cliente/tipo del caso (RF-19). */
+  async listResponseTemplatesForCase(id: string): Promise<ResponseTemplateDto[]> {
+    const current = await this.cases.findById(id);
+    if (!current) {
+      throw notFound('Caso no encontrado');
+    }
+    const templates = await this.cases.listActiveResponseTemplatesForCase(
+      current.clientId,
+      current.pqrTypeId,
+    );
+    return templates.map((template) => this.toTemplateDto(template));
+  }
+
   /** Guarda una respuesta como borrador; el envío real va en sendResponse. */
   async createResponse(
     id: string,
@@ -543,14 +596,43 @@ export class CaseService {
       throw conflict('Reabre el caso antes de registrar una respuesta');
     }
 
+    // Con plantilla (RF-19) el servidor genera asunto y cuerpo desde ella;
+    // sin plantilla se usa el texto enviado (el esquema exige bodyText).
+    let subject = input.subject ?? `Re: ${current.subject}`;
+    let bodyText = input.bodyText ?? '';
+    let usedTemplate: ResponseTemplateRecord | null = null;
+
+    if (input.templateId) {
+      const template = await this.cases.findResponseTemplateById(input.templateId);
+      if (!template) {
+        throw notFound('Plantilla de respuesta no encontrada');
+      }
+      if (!template.active) {
+        throw conflict('La plantilla está inactiva; elige otra o reactívala');
+      }
+      const applies =
+        (template.clientId === null || template.clientId === current.clientId) &&
+        (template.pqrTypeId === null || template.pqrTypeId === current.pqrTypeId);
+      if (!applies) {
+        throw conflict(
+          'La plantilla no aplica al cliente y tipo de este caso; clasifica el caso o elige otra plantilla',
+        );
+      }
+
+      const variables = this.templateVariables(current);
+      subject = renderResponseTemplateText(template.subject, variables).trim();
+      bodyText = renderResponseTemplateText(template.body, variables).trim();
+      usedTemplate = template;
+    }
+
     const responseId = randomUUID();
     await this.cases.createResponseDraft({
       id: responseId,
       caseId: current.id,
       authorId: actor.id,
       actorRole: actor.role,
-      subject: input.subject,
-      bodyText: input.bodyText,
+      subject,
+      bodyText,
       recipients: input.recipients,
       cc: input.cc ?? [],
       at: this.clock.now(),
@@ -570,7 +652,11 @@ export class CaseService {
       action: 'RESPONSE_DRAFT_CREATED',
       entityType: 'case',
       entityId: current.id,
-      after: { responseId: saved.id, subject: saved.subject },
+      after: {
+        responseId: saved.id,
+        subject: saved.subject,
+        ...(usedTemplate ? { templateId: usedTemplate.id, templateName: usedTemplate.name } : {}),
+      },
       ...context,
     });
 

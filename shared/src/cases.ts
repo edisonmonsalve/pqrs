@@ -158,12 +158,26 @@ export type AddCaseNoteInput = z.infer<typeof addCaseNoteSchema>;
  * un borrador, envía en el mismo hilo del correo original y registra el
  * resultado: SENT con el Message-ID del proveedor, o FAILED con el motivo.
  */
-export const createCaseResponseSchema = z.object({
-  subject: z.string().trim().min(3).max(500),
-  bodyText: z.string().trim().min(1).max(20000),
-  recipients: z.array(emailSchema).min(1).max(20),
-  cc: z.array(emailSchema).max(20).optional(),
-});
+export const createCaseResponseSchema = z
+  .object({
+    // Al crear el borrador desde una plantilla (RF-19) el servidor genera el
+    // asunto y el cuerpo desde la plantilla; sin plantilla se exigen ambos.
+    templateId: z.string().uuid().optional(),
+    subject: z.string().trim().min(3).max(500).optional(),
+    bodyText: z.string().trim().min(1).max(20000).optional(),
+    recipients: z.array(emailSchema).min(1).max(20),
+    cc: z.array(emailSchema).max(20).optional(),
+  })
+  .superRefine((value, context) => {
+    if (value.templateId) return;
+    if (!value.bodyText) {
+      context.addIssue({
+        code: 'custom',
+        path: ['bodyText'],
+        message: 'Ingresa el texto de la respuesta o elige una plantilla',
+      });
+    }
+  });
 
 export type CreateCaseResponseInput = z.infer<typeof createCaseResponseSchema>;
 

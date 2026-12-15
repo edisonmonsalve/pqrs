@@ -18,6 +18,8 @@ import {
 import { MailIngestService } from './modules/mail-ingest/mail-ingest.service.js';
 import { DrizzleTermRepository } from './modules/terms/term.repository.js';
 import { TermService } from './modules/terms/term.service.js';
+import { DrizzleTemplateRepository } from './modules/templates/template.repository.js';
+import { TemplateService } from './modules/templates/template.service.js';
 import { DrizzleUserRepository } from './modules/users/user.repository.js';
 import { UserService } from './modules/users/user.service.js';
 
@@ -41,6 +43,10 @@ export function createContainer() {
   const userService = new UserService({ users, passwords, audit });
   const termService = new TermService({
     terms: new DrizzleTermRepository(db),
+    audit,
+  });
+  const templateService = new TemplateService({
+    templates: new DrizzleTemplateRepository(db),
     audit,
   });
 
@@ -83,6 +89,7 @@ export function createContainer() {
     userService,
     caseService,
     termService,
+    templateService,
     mailIngestService,
     checkDatabase,
   };

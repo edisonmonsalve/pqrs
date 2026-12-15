@@ -31,6 +31,7 @@ import {
   notifications,
   pqrTypes,
   radicadoSequences,
+  responseTemplates,
   settings,
   slaRules,
   users,
@@ -58,6 +59,7 @@ import type {
   MarkResponseFailedData,
   MarkResponseSentData,
   PqrTypeDto,
+  ResponseTemplateRecord,
   SlaRuleRecord,
   StoredCaseFile,
   ThreadHeaders,
@@ -947,5 +949,62 @@ export class DrizzleCaseRepository implements CaseRepository {
       .from(holidays)
       .where(and(gte(holidays.year, fromYear), lte(holidays.year, toYear)));
     return rows.map((row) => row.date);
+  }
+
+  private responseTemplateSelection() {
+    return {
+      id: responseTemplates.id,
+      clientId: responseTemplates.clientId,
+      clientName: clients.name,
+      clientCode: clients.code,
+      pqrTypeId: responseTemplates.pqrTypeId,
+      pqrTypeName: pqrTypes.name,
+      pqrTypeCode: pqrTypes.code,
+      name: responseTemplates.name,
+      subject: responseTemplates.subject,
+      body: responseTemplates.body,
+      active: responseTemplates.active,
+      createdAt: responseTemplates.createdAt,
+      updatedAt: responseTemplates.updatedAt,
+    };
+  }
+
+  async findResponseTemplateById(id: string): Promise<ResponseTemplateRecord | null> {
+    const rows = await this.db
+      .select(this.responseTemplateSelection())
+      .from(responseTemplates)
+      .leftJoin(clients, eq(responseTemplates.clientId, clients.id))
+      .leftJoin(pqrTypes, eq(responseTemplates.pqrTypeId, pqrTypes.id))
+      .where(eq(responseTemplates.id, id))
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
+  async listActiveResponseTemplatesForCase(
+    clientId: string | null,
+    pqrTypeId: string | null,
+  ): Promise<ResponseTemplateRecord[]> {
+    const rows = await this.db
+      .select(this.responseTemplateSelection())
+      .from(responseTemplates)
+      .leftJoin(clients, eq(responseTemplates.clientId, clients.id))
+      .leftJoin(pqrTypes, eq(responseTemplates.pqrTypeId, pqrTypes.id))
+      .where(eq(responseTemplates.active, true))
+      .orderBy(asc(responseTemplates.name));
+
+    // Aplican las plantillas generales y las acotadas al cliente/tipo del
+    // caso; primero las más específicas.
+    const specificity = (row: ResponseTemplateRecord): number =>
+      (row.clientId ? 2 : 0) + (row.pqrTypeId ? 1 : 0);
+
+    return rows
+      .filter(
+        (row) =>
+          (row.clientId === null || row.clientId === clientId) &&
+          (row.pqrTypeId === null || row.pqrTypeId === pqrTypeId),
+      )
+      .map((row) => ({ row, score: specificity(row) }))
+      .sort((a, b) => b.score - a.score || a.row.name.localeCompare(b.row.name))
+      .map((entry) => entry.row);
   }
 }

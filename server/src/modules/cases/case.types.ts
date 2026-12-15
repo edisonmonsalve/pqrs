@@ -29,6 +29,22 @@ export interface CaseRecord {
   updatedAt: Date;
 }
 
+export interface ResponseTemplateRecord {
+  id: string;
+  clientId: string | null;
+  clientName: string | null;
+  clientCode: string | null;
+  pqrTypeId: string | null;
+  pqrTypeName: string | null;
+  pqrTypeCode: string | null;
+  name: string;
+  subject: string;
+  body: string;
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface CaseEventRecord {
   id: number;
   eventType: string;
@@ -305,4 +321,9 @@ export interface CaseRepository {
   ): Promise<SlaRuleRecord | null>;
   getSettingNumber(key: string): Promise<number | null>;
   listHolidayKeys(fromYear: number, toYear: number): Promise<string[]>;
+  findResponseTemplateById(id: string): Promise<ResponseTemplateRecord | null>;
+  listActiveResponseTemplatesForCase(
+    clientId: string | null,
+    pqrTypeId: string | null,
+  ): Promise<ResponseTemplateRecord[]>;
 }

@@ -19,6 +19,8 @@ import { createCaseRouter } from './modules/cases/case.controller.js';
 import type { CaseService } from './modules/cases/case.service.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
 import type { MailIngestService } from './modules/mail-ingest/mail-ingest.service.js';
+import { createTemplateRouter } from './modules/templates/template.controller.js';
+import type { TemplateService } from './modules/templates/template.service.js';
 import { createTermRouter } from './modules/terms/term.controller.js';
 import type { TermService } from './modules/terms/term.service.js';
 import { createUserRouter } from './modules/users/user.controller.js';
@@ -29,6 +31,7 @@ export interface AppDependencies {
   userService: UserService;
   caseService: CaseService;
   termService: TermService;
+  templateService: TemplateService;
   mailIngestService: MailIngestService;
   checkDatabase: () => Promise<void>;
 }
@@ -98,6 +101,14 @@ export function createApp(deps: AppDependencies) {
       requireAuth,
       requirePermission,
       requireAnyPermission,
+    }),
+  );
+  api.use(
+    '/templates',
+    createTemplateRouter({
+      templateService: deps.templateService,
+      requireAuth,
+      requirePermission,
     }),
   );
   api.use(

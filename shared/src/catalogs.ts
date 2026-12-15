@@ -11,6 +11,7 @@ export const CATALOG_PERMISSIONS = [
   'admin:types',
   'admin:sla',
   'admin:holidays',
+  'admin:templates',
 ] as const satisfies readonly Permission[];
 
 export const calendarDateSchema = z

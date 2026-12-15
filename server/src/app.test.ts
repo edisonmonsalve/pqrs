@@ -6,6 +6,7 @@ import { unauthorized } from './infra/http/errors.js';
 import type { AuthService } from './modules/auth/auth.service.js';
 import type { CaseService } from './modules/cases/case.service.js';
 import type { MailIngestService } from './modules/mail-ingest/mail-ingest.service.js';
+import type { TemplateService } from './modules/templates/template.service.js';
 import type { TermService } from './modules/terms/term.service.js';
 import type { UserService } from './modules/users/user.service.js';
 
@@ -26,7 +27,11 @@ const auxiliar: AuthUser = {
   permissions: ['cases:read'],
 };
 
-function makeApp(principal: AuthUser | null = admin, termService: Partial<TermService> = {}) {
+function makeApp(
+  principal: AuthUser | null = admin,
+  termService: Partial<TermService> = {},
+  templateService: Partial<TemplateService> = {},
+) {
   const authService = {
     authenticate: async () => {
       if (!principal) {
@@ -41,6 +46,7 @@ function makeApp(principal: AuthUser | null = admin, termService: Partial<TermSe
     userService: {} as UserService,
     caseService: {} as CaseService,
     termService: termService as TermService,
+    templateService: templateService as TemplateService,
     mailIngestService: {} as MailIngestService,
     checkDatabase: async () => undefined,
   });
@@ -190,5 +196,33 @@ describe('HTTP app', () => {
       .set('Authorization', 'Bearer valid-token')
       .send({ name: 'Cliente', code: 'CLI' });
     expect(createClient.status).toBe(403);
+  });
+
+  it('protects response template administration and validates variables', async () => {
+    const forbiddenResponse = await request(makeApp(auxiliar))
+      .get('/api/v1/templates')
+      .set('Authorization', 'Bearer valid-token');
+    expect(forbiddenResponse.status).toBe(403);
+    expect(forbiddenResponse.body.error.code).toBe('AUTH_FORBIDDEN');
+
+    const templateAdmin: AuthUser = { ...admin, permissions: ['admin:templates'] };
+    const app = makeApp(templateAdmin);
+
+    const unknownVariable = await request(app)
+      .post('/api/v1/templates')
+      .set('Authorization', 'Bearer valid-token')
+      .send({
+        name: 'Plantilla inválida',
+        subject: 'Asunto de prueba',
+        body: 'Su póliza es {{poliza}}',
+      });
+    expect(unknownVariable.status).toBe(400);
+    expect(unknownVariable.body.error.code).toBe('VALIDATION_ERROR');
+
+    const listed = await request(makeApp(templateAdmin, {}, { list: async () => [] }))
+      .get('/api/v1/templates')
+      .set('Authorization', 'Bearer valid-token');
+    expect(listed.status).toBe(200);
+    expect(listed.body).toEqual({ data: [] });
   });
 });

@@ -23,6 +23,7 @@ import type {
   ListCasesResult,
   MarkResponseFailedData,
   MarkResponseSentData,
+  ResponseTemplateRecord,
   SlaRuleRecord,
   ThreadHeaders,
   TransitionCaseData,
@@ -69,6 +70,7 @@ class FakeCases implements CaseRepository {
   readonly responses: CaseResponseRecord[] = [];
   readonly assignments: CaseAssignmentRecord[] = [];
   readonly events: CaseEventRecord[] = [];
+  readonly templates = new Map<string, ResponseTemplateRecord>();
   readonly sequences = new Map<string, number>();
   sla: SlaRuleRecord | null = { businessDays: 15, internalGoalDays: 2 };
   private eventId = 0;
@@ -397,6 +399,46 @@ class FakeCases implements CaseRepository {
   async listHolidayKeys(): Promise<string[]> {
     return [];
   }
+
+  async findResponseTemplateById(id: string): Promise<ResponseTemplateRecord | null> {
+    return this.templates.get(id) ?? null;
+  }
+
+  async listActiveResponseTemplatesForCase(
+    clientId: string | null,
+    pqrTypeId: string | null,
+  ): Promise<ResponseTemplateRecord[]> {
+    const specificity = (row: ResponseTemplateRecord): number =>
+      (row.clientId ? 2 : 0) + (row.pqrTypeId ? 1 : 0);
+    return [...this.templates.values()]
+      .filter((row) => row.active)
+      .filter(
+        (row) =>
+          (row.clientId === null || row.clientId === clientId) &&
+          (row.pqrTypeId === null || row.pqrTypeId === pqrTypeId),
+      )
+      .sort((a, b) => specificity(b) - specificity(a) || a.name.localeCompare(b.name));
+  }
+}
+
+function makeTemplate(overrides: Partial<ResponseTemplateRecord> = {}): ResponseTemplateRecord {
+  const now = new Date('2026-01-10T12:00:00.000Z');
+  return {
+    id: '66666666-6666-4666-8666-666666666666',
+    clientId: CLIENT_ID,
+    clientName: 'Acuacar',
+    clientCode: 'ACU',
+    pqrTypeId: TYPE_ID,
+    pqrTypeName: 'Petición',
+    pqrTypeCode: 'PET',
+    name: 'Respuesta a petición',
+    subject: 'Respuesta a su solicitud {{radicado}}',
+    body: 'Hola {{nombre}}, respondemos su {{tipo}} radicada el {{fecha}} con vencimiento {{fechaLimite}}.',
+    active: true,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
 }
 
 class FakeMailer implements Mailer {
@@ -662,6 +704,109 @@ describe('CaseService', () => {
       { code: 'CONFLICT' },
     );
     expect(repository.responses[0]?.status).toBe('DRAFT');
+  });
+
+  it('creates a draft from a response template rendering case variables (RF-19)', async () => {
+    const { service, repository, audit } = makeService();
+    const created = await createSampleCase(service);
+    const template = makeTemplate();
+    repository.templates.set(template.id, template);
+    repository.templates.set(
+      '77777777-7777-4777-8777-777777777777',
+      makeTemplate({
+        id: '77777777-7777-4777-8777-777777777777',
+        name: 'Genérica',
+        clientId: null,
+        clientName: null,
+        clientCode: null,
+        pqrTypeId: null,
+        pqrTypeName: null,
+        pqrTypeCode: null,
+      }),
+    );
+    repository.templates.set(
+      '88888888-8888-4888-8888-888888888888',
+      makeTemplate({
+        id: '88888888-8888-4888-8888-888888888888',
+        name: 'De otro cliente',
+        clientId: '99999999-9999-4999-8999-999999999999',
+      }),
+    );
+    repository.templates.set(
+      '00000000-0000-4000-8000-000000000001',
+      makeTemplate({
+        id: '00000000-0000-4000-8000-000000000001',
+        name: 'Inactiva',
+        active: false,
+      }),
+    );
+
+    const applicable = await service.listResponseTemplatesForCase(created.id);
+    expect(applicable.map((item) => item.name)).toEqual(['Respuesta a petición', 'Genérica']);
+
+    const draft = await service.createResponse(
+      created.id,
+      { templateId: template.id, recipients: ['ciudadano@example.com'] },
+      coordinator,
+      {},
+    );
+
+    expect(draft.subject).toBe(`Respuesta a su solicitud ${created.radicado}`);
+    expect(draft.bodyText).toBe(
+      'Hola María Pérez, respondemos su Petición radicada el 2026-01-02 con vencimiento 2026-01-23.',
+    );
+    const event = audit.events.at(-1);
+    expect(event?.action).toBe('RESPONSE_DRAFT_CREATED');
+    expect(event?.after).toMatchObject({
+      templateId: template.id,
+      templateName: 'Respuesta a petición',
+    });
+
+    await expect(
+      service.listResponseTemplatesForCase('00000000-0000-4000-8000-000000000099'),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('rejects inactive, foreign or missing response templates', async () => {
+    const { service, repository } = makeService();
+    const created = await createSampleCase(service);
+
+    const inactive = makeTemplate({ id: '66666666-6666-4666-8666-666666666667', active: false });
+    repository.templates.set(inactive.id, inactive);
+    await expect(
+      service.createResponse(
+        created.id,
+        { templateId: inactive.id, recipients: ['ciudadano@example.com'] },
+        coordinator,
+        {},
+      ),
+    ).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
+
+    const foreign = makeTemplate({
+      id: '66666666-6666-4666-8666-666666666668',
+      clientId: '99999999-9999-4999-8999-999999999999',
+    });
+    repository.templates.set(foreign.id, foreign);
+    await expect(
+      service.createResponse(
+        created.id,
+        { templateId: foreign.id, recipients: ['ciudadano@example.com'] },
+        coordinator,
+        {},
+      ),
+    ).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
+
+    await expect(
+      service.createResponse(
+        created.id,
+        {
+          templateId: '00000000-0000-4000-8000-000000000099',
+          recipients: ['ciudadano@example.com'],
+        },
+        coordinator,
+        {},
+      ),
+    ).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
   });
 
   it('classifies a pending case with radicado and deadlines', async () => {

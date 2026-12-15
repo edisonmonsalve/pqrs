@@ -207,6 +207,15 @@ export function createCaseRouter(deps: CaseRouterDeps): Router {
     }),
   );
 
+  router.get(
+    '/:id/response-templates',
+    deps.requirePermission('cases:read'),
+    asyncHandler(async (req, res) => {
+      const id = idSchema.parse(req.params.id);
+      res.json({ data: await service.listResponseTemplatesForCase(id) });
+    }),
+  );
+
   router.post(
     '/:id/responses/:responseId/send',
     deps.requirePermission('cases:reply'),
