@@ -57,6 +57,8 @@ export class UserService {
       page: query.page,
       pageSize: query.pageSize,
       ...(query.search ? { search: query.search } : {}),
+      ...(query.sortBy ? { sortBy: query.sortBy } : {}),
+      ...(query.order ? { order: query.order } : {}),
     });
 
     return { items: result.items.map(toUserDto), total: result.total };

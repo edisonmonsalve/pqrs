@@ -137,6 +137,7 @@ export interface ListCasesParams {
   classificationStatus?: 'PENDING' | 'CLASSIFIED';
   risk?: CaseRisk;
   origin?: 'EMAIL' | 'MANUAL' | 'MIGRATED';
+  sort?: 'deadline' | 'recent' | 'oldest';
   from?: string;
   to?: string;
   unassigned?: boolean;

@@ -132,6 +132,21 @@ class FakeCases implements CaseRepository {
       items = items.filter((c) => c.receivedAt >= from);
     }
     if (params.unassigned) items = items.filter((c) => c.assigneeId === null);
+    if (params.sort === 'deadline') {
+      items.sort((a, b) =>
+        a.deadlineAt === null && b.deadlineAt === null
+          ? b.receivedAt.getTime() - a.receivedAt.getTime()
+          : a.deadlineAt === null
+            ? 1
+            : b.deadlineAt === null
+              ? -1
+              : a.deadlineAt.getTime() - b.deadlineAt.getTime(),
+      );
+    } else if (params.sort === 'oldest') {
+      items.sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime());
+    } else {
+      items.sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
+    }
     const total = items.length;
     items = items.slice((params.page - 1) * params.pageSize, params.page * params.pageSize);
     return { items, total };
@@ -1241,6 +1256,16 @@ describe('CaseService', () => {
       to: '2026-01-31',
     });
     expect(byRange.items.map((item) => item.id)).toEqual([first.id]);
+
+    // Orden por defecto: más recientes primero; deadline/oldest invierten.
+    const recentDefault = await service.list({ page: 1, pageSize: 20 });
+    expect(recentDefault.items.map((item) => item.id)).toEqual([first.id, second.id]);
+
+    const byDeadline = await service.list({ page: 1, pageSize: 20, sort: 'deadline' });
+    expect(byDeadline.items.map((item) => item.id)).toEqual([second.id, first.id]);
+
+    const oldest = await service.list({ page: 1, pageSize: 20, sort: 'oldest' });
+    expect(oldest.items.map((item) => item.id)).toEqual([second.id, first.id]);
   });
 
   it('generates alerts once per threshold (deduplicated)', async () => {

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, like, lte, ne, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, like, lte, ne, type SQL } from 'drizzle-orm';
 import type { AuditEventDto, ListAuditEventsQuery } from '@pqr/shared';
 import type { Database } from '../../infra/db/client.js';
 import { auditEvents, users } from '../../infra/db/schema.js';
@@ -60,7 +60,10 @@ export class DrizzleAuditReader implements AuditReader {
         .from(auditEvents)
         .leftJoin(users, eq(auditEvents.actorUserId, users.id))
         .where(where)
-        .orderBy(desc(auditEvents.id))
+        .orderBy(
+          query.order === 'asc' ? asc(auditEvents.occurredAt) : desc(auditEvents.occurredAt),
+          query.order === 'asc' ? asc(auditEvents.id) : desc(auditEvents.id),
+        )
         .limit(query.pageSize)
         .offset(offset),
       this.db.select({ value: count() }).from(auditEvents).where(where),

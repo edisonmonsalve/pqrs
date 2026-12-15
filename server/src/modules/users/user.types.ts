@@ -17,6 +17,8 @@ export interface ListUsersParams {
   page: number;
   pageSize: number;
   search?: string;
+  sortBy?: 'name' | 'createdAt' | 'lastLoginAt';
+  order?: 'asc' | 'desc';
 }
 
 export interface ListUsersResult {

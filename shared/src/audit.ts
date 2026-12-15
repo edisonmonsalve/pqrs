@@ -12,6 +12,7 @@ export const listAuditEventsQuerySchema = z.object({
   excludeAction: z.string().trim().max(80).optional(),
   entityType: z.string().trim().max(80).optional(),
   actorUserId: z.string().uuid().optional(),
+  order: z.enum(['asc', 'desc']).default('desc'),
   from: calendarDateSchema.optional(),
   to: calendarDateSchema.optional(),
 });

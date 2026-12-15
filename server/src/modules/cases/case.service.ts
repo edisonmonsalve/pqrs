@@ -241,6 +241,7 @@ export class CaseService {
       ...(query.classificationStatus ? { classificationStatus: query.classificationStatus } : {}),
       ...(query.risk ? { risk: query.risk } : {}),
       ...(query.origin ? { origin: query.origin } : {}),
+      sort: query.sort ?? 'recent',
       ...(query.from ? { from: query.from } : {}),
       ...(query.to ? { to: query.to } : {}),
       ...(query.unassigned ? { unassigned: true } : {}),

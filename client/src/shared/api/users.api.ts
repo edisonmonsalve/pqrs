@@ -11,6 +11,8 @@ export interface ListUsersParams {
   page: number;
   pageSize: number;
   search?: string;
+  sortBy?: 'name' | 'createdAt' | 'lastLoginAt';
+  order?: 'asc' | 'desc';
 }
 
 export const usersApi = {
@@ -23,6 +25,8 @@ export const usersApi = {
     if (params.search) {
       searchParams.set('search', params.search);
     }
+    if (params.sortBy) searchParams.set('sortBy', params.sortBy);
+    if (params.order) searchParams.set('order', params.order);
 
     return apiRequest<PaginatedResponse<UserDto>>(`/users?${searchParams.toString()}`);
   },

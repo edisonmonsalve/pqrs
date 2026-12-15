@@ -127,6 +127,7 @@ export const listCasesQuerySchema = z
     classificationStatus: z.enum(['PENDING', 'CLASSIFIED']).optional(),
     risk: z.enum(CASE_RISKS).optional(),
     origin: z.enum(['EMAIL', 'MANUAL', 'MIGRATED']).optional(),
+    sort: z.enum(['deadline', 'recent', 'oldest']).optional(),
     // Rango de recepción (fechas AAAA-MM-DD inclusivas).
     from: z
       .string()

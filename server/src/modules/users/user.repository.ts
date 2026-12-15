@@ -1,4 +1,4 @@
-import { and, count, desc, eq, like, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, like, ne, or, type SQL } from 'drizzle-orm';
 import type { Database } from '../../infra/db/client.js';
 import { users } from '../../infra/db/schema.js';
 import type {
@@ -57,11 +57,22 @@ export class DrizzleUserRepository implements UserRepository {
     const where = filters.length > 0 ? and(...filters) : undefined;
     const offset = (params.page - 1) * params.pageSize;
 
+    const sortColumn =
+      params.sortBy === 'name'
+        ? users.fullName
+        : params.sortBy === 'lastLoginAt'
+          ? users.lastLoginAt
+          : users.createdAt;
+    const direction =
+      params.order === 'asc' || (params.order === undefined && params.sortBy === 'name')
+        ? asc(sortColumn)
+        : desc(sortColumn);
+
     const rows = await this.db
       .select()
       .from(users)
       .where(where)
-      .orderBy(desc(users.createdAt))
+      .orderBy(direction, desc(users.id))
       .limit(params.pageSize)
       .offset(offset);
 

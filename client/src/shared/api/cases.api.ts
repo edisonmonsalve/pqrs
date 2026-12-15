@@ -35,6 +35,7 @@ export interface ListCasesParams {
   classificationStatus?: 'PENDING' | 'CLASSIFIED';
   risk?: CaseRisk;
   origin?: 'EMAIL' | 'MANUAL' | 'MIGRATED';
+  sort?: 'deadline' | 'recent' | 'oldest';
   from?: string;
   to?: string;
   unassigned?: boolean;
@@ -57,6 +58,7 @@ export const casesApi = {
     }
     if (params.risk) searchParams.set('risk', params.risk);
     if (params.origin) searchParams.set('origin', params.origin);
+    if (params.sort) searchParams.set('sort', params.sort);
     if (params.from) searchParams.set('from', params.from);
     if (params.to) searchParams.set('to', params.to);
     if (params.unassigned) searchParams.set('unassigned', 'true');

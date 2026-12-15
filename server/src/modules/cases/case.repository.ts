@@ -210,9 +210,16 @@ export class DrizzleCaseRepository implements CaseRepository {
     const where = filters.length > 0 ? and(...filters) : undefined;
     const offset = (params.page - 1) * params.pageSize;
 
+    const orderBy =
+      params.sort === 'deadline'
+        ? [sql`${cases.deadlineAt} is null`, asc(cases.deadlineAt), desc(cases.receivedAt)]
+        : params.sort === 'oldest'
+          ? [asc(cases.receivedAt), desc(cases.id)]
+          : [desc(cases.receivedAt), desc(cases.id)];
+
     const rows = await this.baseQuery()
       .where(where)
-      .orderBy(sql`${cases.deadlineAt} is null`, asc(cases.deadlineAt), desc(cases.receivedAt))
+      .orderBy(...orderBy)
       .limit(params.pageSize)
       .offset(offset);
 
