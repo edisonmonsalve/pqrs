@@ -121,6 +121,17 @@ class FakeCases implements CaseRepository {
     let items = [...this.cases.values()];
     if (params.status) items = items.filter((c) => c.status === params.status);
     if (params.clientId) items = items.filter((c) => c.clientId === params.clientId);
+    if (params.pqrTypeId) items = items.filter((c) => c.pqrTypeId === params.pqrTypeId);
+    if (params.assigneeId) items = items.filter((c) => c.assigneeId === params.assigneeId);
+    if (params.classificationStatus) {
+      items = items.filter((c) => c.classificationStatus === params.classificationStatus);
+    }
+    if (params.origin) items = items.filter((c) => c.origin === params.origin);
+    if (params.from) {
+      const from = new Date(`${params.from}T00:00:00.000Z`);
+      items = items.filter((c) => c.receivedAt >= from);
+    }
+    if (params.unassigned) items = items.filter((c) => c.assigneeId === null);
     const total = items.length;
     items = items.slice((params.page - 1) * params.pageSize, params.page * params.pageSize);
     return { items, total };
@@ -1183,6 +1194,53 @@ describe('CaseService', () => {
     expect(repository.settings.get('classification_params')).toMatchObject({
       clientMinScore: 5,
     });
+  });
+
+  it('filters the inbox by type, assignee, origin and received range', async () => {
+    const { service, repository } = makeService();
+    const first = await createSampleCase(service);
+    const second = await service.importMigratedCase(
+      {
+        rowNumber: 9,
+        status: 'RADICADA',
+        clientId: CLIENT_ID,
+        pqrTypeId: TYPE_ID,
+        assigneeId: ASSIGNEE_ID,
+        radicado: 'HIST-2025-0009',
+        subject: 'Caso migrado para filtro',
+        senderEmail: 'migrado@example.com',
+        senderName: null,
+        receivedAt: new Date('2025-06-02T15:00:00.000Z'),
+        description: null,
+      },
+      { id: ACTOR_ID, role: 'ADMINISTRADOR' },
+      {},
+    );
+    const firstStored = repository.cases.get(first.id);
+    if (firstStored) firstStored.assigneeId = ASSIGNEE_ID;
+
+    const byOrigin = await service.list({
+      page: 1,
+      pageSize: 20,
+      origin: 'MIGRATED',
+    });
+    expect(byOrigin.items.map((item) => item.id)).toEqual([second.id]);
+
+    const byAssigneeAndType = await service.list({
+      page: 1,
+      pageSize: 20,
+      assigneeId: ASSIGNEE_ID,
+      pqrTypeId: TYPE_ID,
+    });
+    expect(byAssigneeAndType.total).toBe(2);
+
+    const byRange = await service.list({
+      page: 1,
+      pageSize: 20,
+      from: '2026-01-01',
+      to: '2026-01-31',
+    });
+    expect(byRange.items.map((item) => item.id)).toEqual([first.id]);
   });
 
   it('generates alerts once per threshold (deduplicated)', async () => {

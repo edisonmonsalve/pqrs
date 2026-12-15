@@ -115,21 +115,41 @@ export function computeCaseRisk(params: {
   return null;
 }
 
-export const listCasesQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
-  search: z.string().trim().max(160).optional(),
-  status: z.enum(CASE_STATUSES).optional(),
-  clientId: z.string().uuid().optional(),
-  pqrTypeId: z.string().uuid().optional(),
-  assigneeId: z.string().uuid().optional(),
-  classificationStatus: z.enum(['PENDING', 'CLASSIFIED']).optional(),
-  risk: z.enum(CASE_RISKS).optional(),
-  unassigned: z
-    .union([z.literal('true'), z.literal('false')])
-    .transform((value) => value === 'true')
-    .optional(),
-});
+export const listCasesQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    search: z.string().trim().max(160).optional(),
+    status: z.enum(CASE_STATUSES).optional(),
+    clientId: z.string().uuid().optional(),
+    pqrTypeId: z.string().uuid().optional(),
+    assigneeId: z.string().uuid().optional(),
+    classificationStatus: z.enum(['PENDING', 'CLASSIFIED']).optional(),
+    risk: z.enum(CASE_RISKS).optional(),
+    origin: z.enum(['EMAIL', 'MANUAL', 'MIGRATED']).optional(),
+    // Rango de recepción (fechas AAAA-MM-DD inclusivas).
+    from: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    to: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    unassigned: z
+      .union([z.literal('true'), z.literal('false')])
+      .transform((value) => value === 'true')
+      .optional(),
+  })
+  .superRefine((value, context) => {
+    if (value.from && value.to && value.from > value.to) {
+      context.addIssue({
+        code: 'custom',
+        path: ['from'],
+        message: 'La fecha inicial no puede ser posterior a la final',
+      });
+    }
+  });
 
 export type ListCasesQuery = z.infer<typeof listCasesQuerySchema>;
 

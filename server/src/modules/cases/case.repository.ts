@@ -164,6 +164,17 @@ export class DrizzleCaseRepository implements CaseRepository {
     if (params.classificationStatus) {
       filters.push(eq(cases.classificationStatus, params.classificationStatus));
     }
+    if (params.origin) {
+      filters.push(eq(cases.origin, params.origin));
+    }
+    if (params.from) {
+      filters.push(gte(cases.receivedAt, new Date(`${params.from}T00:00:00.000Z`)));
+    }
+    if (params.to) {
+      const toExclusive = new Date(`${params.to}T00:00:00.000Z`);
+      toExclusive.setUTCDate(toExclusive.getUTCDate() + 1);
+      filters.push(lt(cases.receivedAt, toExclusive));
+    }
     if (params.unassigned) {
       filters.push(isNull(cases.assigneeId), inArray(cases.status, [...OPEN_STATUSES]));
     }

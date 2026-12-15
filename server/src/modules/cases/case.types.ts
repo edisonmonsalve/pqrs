@@ -136,6 +136,9 @@ export interface ListCasesParams {
   assigneeId?: string;
   classificationStatus?: 'PENDING' | 'CLASSIFIED';
   risk?: CaseRisk;
+  origin?: 'EMAIL' | 'MANUAL' | 'MIGRATED';
+  from?: string;
+  to?: string;
   unassigned?: boolean;
 }
 

@@ -240,6 +240,9 @@ export class CaseService {
       ...(query.assigneeId ? { assigneeId: query.assigneeId } : {}),
       ...(query.classificationStatus ? { classificationStatus: query.classificationStatus } : {}),
       ...(query.risk ? { risk: query.risk } : {}),
+      ...(query.origin ? { origin: query.origin } : {}),
+      ...(query.from ? { from: query.from } : {}),
+      ...(query.to ? { to: query.to } : {}),
       ...(query.unassigned ? { unassigned: true } : {}),
     });
     return { items: await this.withRisks(result.items), total: result.total };
