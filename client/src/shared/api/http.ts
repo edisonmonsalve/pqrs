@@ -153,6 +153,51 @@ async function fetchAuthenticatedBinary(path: string, fallbackMessage: string): 
   return response;
 }
 
+/** Sube un archivo como multipart/form-data autenticado y devuelve el JSON. */
+export async function apiUpload<T>(
+  path: string,
+  formData: FormData,
+  fallbackMessage = 'No se pudo subir el archivo',
+): Promise<T> {
+  const attempt = async (): Promise<Response> => {
+    const headers = new Headers();
+    if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+    return fetch(`${API_BASE_URL}${path}`, {
+      method: 'POST',
+      headers,
+      credentials: 'include',
+      body: formData,
+    });
+  };
+
+  let response: Response;
+  try {
+    response = await attempt();
+    if (response.status === 401 && (await refreshAccessToken())) {
+      response = await attempt();
+    }
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', 'No se pudo conectar con el servidor');
+  }
+
+  if (!response.ok) {
+    let payload: ApiErrorBody | null = null;
+    try {
+      payload = (await response.json()) as ApiErrorBody;
+    } catch {
+      // Sin cuerpo de error legible; se usan los valores por defecto.
+    }
+    throw new ApiError(
+      response.status,
+      payload?.error?.code ?? 'INTERNAL_ERROR',
+      payload?.error?.message ?? fallbackMessage,
+      payload?.error?.details,
+    );
+  }
+
+  return (await response.json()) as T;
+}
+
 /** Descarga un archivo binario autenticado y lo guarda con el nombre indicado. */
 export async function apiDownload(path: string, filename: string): Promise<void> {
   const response = await fetchAuthenticatedBinary(path, 'No se pudo descargar el archivo');

@@ -20,9 +20,10 @@ import type {
   PaginatedResponse,
   PqrTypeDto,
   ResponseTemplateDto,
+  ResponseUploadDto,
   TransitionCaseInput,
 } from '@pqr/shared';
-import { apiBlob, apiDownload, apiRequest } from './http';
+import { apiBlob, apiDownload, apiRequest, apiUpload } from './http';
 
 export interface ListCasesParams {
   page: number;
@@ -100,6 +101,16 @@ export const casesApi = {
 
   responseTemplates(id: string) {
     return apiRequest<DataResponse<ResponseTemplateDto[]>>(`/cases/${id}/response-templates`);
+  },
+
+  uploadResponseAttachment(id: string, file: File) {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiUpload<DataResponse<ResponseUploadDto>>(
+      `/cases/${id}/response-attachments`,
+      formData,
+      'No se pudo subir el archivo',
+    );
   },
 
   createResponse(id: string, input: CreateCaseResponseInput) {

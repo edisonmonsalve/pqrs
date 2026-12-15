@@ -21,7 +21,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Alert, Button, DatePicker, Input, Select, Skeleton, Space, Tag, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/AuthProvider';
 import { CaseDetailDrawer } from '../features/cases/CaseDetailDrawer';
 import { CreateCaseModal } from '../features/cases/CreateCaseModal';
@@ -271,7 +271,29 @@ export function CasesPage() {
     setSearchParams,
   ]);
   const [createOpen, setCreateOpen] = useState(false);
-  const [detailId, setDetailId] = useState<string | null>(null);
+  // Enlace directo al caso: /casos/<id> abre el detalle (compartible).
+  const { id: caseIdParam } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [detailId, setDetailId] = useState<string | null>(caseIdParam ?? null);
+
+  useEffect(() => {
+    if (caseIdParam && caseIdParam !== detailId) {
+      setDetailId(caseIdParam);
+    }
+    // Solo reacciona a cambios de la URL, no a los del estado local.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [caseIdParam]);
+
+  const openDetail = (id: string) => {
+    setDetailId(id);
+    navigate(`/casos/${id}${location.search}`);
+  };
+
+  const closeDetail = () => {
+    setDetailId(null);
+    navigate(`/casos${location.search}`, { replace: true });
+  };
 
   const casesQuery = useQuery({
     queryKey: [
@@ -792,7 +814,7 @@ export function CasesPage() {
       ) : (
         <div style={{ opacity: casesQuery.isFetching ? 0.6 : 1 }}>
           {(casesQuery.data?.data ?? []).map((record) => (
-            <CaseCard key={record.id} record={record} onOpen={() => setDetailId(record.id)} />
+            <CaseCard key={record.id} record={record} onOpen={() => openDetail(record.id)} />
           ))}
         </div>
       )}
@@ -827,7 +849,7 @@ export function CasesPage() {
       </div>
 
       <CreateCaseModal open={createOpen} onClose={() => setCreateOpen(false)} />
-      <CaseDetailDrawer caseId={detailId} onClose={() => setDetailId(null)} />
+      <CaseDetailDrawer caseId={detailId} onClose={closeDetail} />
     </div>
   );
 }

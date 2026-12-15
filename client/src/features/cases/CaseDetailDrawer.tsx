@@ -1,4 +1,9 @@
-import { DownloadOutlined, PaperClipOutlined } from '@ant-design/icons';
+import {
+  DownloadOutlined,
+  LinkOutlined,
+  PaperClipOutlined,
+  UploadOutlined,
+} from '@ant-design/icons';
 import {
   App as AntdApp,
   Button,
@@ -14,6 +19,7 @@ import {
   Space,
   Tag,
   Typography,
+  Upload,
 } from 'antd';
 import {
   CASE_RISK_LABELS,
@@ -28,6 +34,7 @@ import {
   type MailFieldKey,
   type ResponseTemplateDto,
   type ResponseTemplateVariables,
+  type ResponseUploadDto,
   type TransitionCaseInput,
 } from '@pqr/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -83,6 +90,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
   const [responseRecipients, setResponseRecipients] = useState('');
   const [responseCc, setResponseCc] = useState('');
   const [selectedAttachmentKeys, setSelectedAttachmentKeys] = useState<string[]>([]);
+  const [uploadedRefs, setUploadedRefs] = useState<ResponseUploadDto[]>([]);
   const [assignReason, setAssignReason] = useState('');
   const [transitionNote, setTransitionNote] = useState('');
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | undefined>(undefined);
@@ -164,10 +172,17 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
         .split(',')
         .map((email) => email.trim())
         .filter(Boolean);
-      const attachments = selectedAttachmentKeys.map((key) => {
-        const [emailId, attachmentId] = key.split('|');
-        return { emailId: emailId!, attachmentId: attachmentId! };
-      });
+      const attachments = [
+        ...selectedAttachmentKeys.map((key) => {
+          const [emailId, attachmentId] = key.split('|');
+          return { emailId: emailId!, attachmentId: attachmentId! };
+        }),
+        ...uploadedRefs.map((upload) => ({
+          storageKey: upload.storageKey,
+          filename: upload.filename,
+          contentType: upload.contentType,
+        })),
+      ];
       return casesApi.createResponse(caseId as string, {
         ...(selectedTemplateId ? { templateId: selectedTemplateId } : {}),
         subject: responseSubject.trim() || `Re: ${current?.subject ?? 'Su solicitud'}`,
@@ -183,6 +198,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
       setResponseSubject('');
       setResponseCc('');
       setSelectedAttachmentKeys([]);
+      setUploadedRefs([]);
       setSelectedTemplateId(undefined);
       setAppliedSnapshot(null);
       await invalidate();
@@ -385,6 +401,18 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
               {detail.classificationStatus === 'PENDING' ? (
                 <Tag color="warning">Por clasificar</Tag>
               ) : null}
+              <Button
+                size="small"
+                icon={<LinkOutlined />}
+                onClick={() => {
+                  void navigator.clipboard
+                    .writeText(window.location.href)
+                    .then(() => message.success('Enlace al caso copiado'))
+                    .catch(() => message.error('No se pudo copiar el enlace'));
+                }}
+              >
+                Copiar enlace
+              </Button>
             </Space>
           </div>
           <Descriptions bordered size="small" column={2}>
@@ -791,6 +819,51 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
                   </Checkbox.Group>
                 </div>
               ) : null}
+              <div>
+                <Upload
+                  multiple
+                  showUploadList={false}
+                  customRequest={async (options) => {
+                    try {
+                      const response = await casesApi.uploadResponseAttachment(
+                        detail.id,
+                        options.file as File,
+                      );
+                      setUploadedRefs((current) => [...current, response.data]);
+                      options.onSuccess?.(response.data as never);
+                    } catch (caught) {
+                      options.onError?.(
+                        caught instanceof Error ? caught : new Error('No se pudo subir el archivo'),
+                      );
+                      message.error(
+                        caught instanceof ApiError ? caught.message : 'No se pudo subir el archivo',
+                      );
+                    }
+                  }}
+                >
+                  <Button icon={<UploadOutlined />}>Adjuntar archivo nuevo</Button>
+                </Upload>
+                {uploadedRefs.length > 0 ? (
+                  <Space wrap style={{ marginTop: 8 }}>
+                    {uploadedRefs.map((upload) => (
+                      <Tag
+                        key={upload.storageKey}
+                        closable
+                        onClose={() =>
+                          setUploadedRefs((current) =>
+                            current.filter((entry) => entry.storageKey !== upload.storageKey),
+                          )
+                        }
+                      >
+                        {upload.filename} ({formatBytes(upload.sizeBytes)})
+                      </Tag>
+                    ))}
+                  </Space>
+                ) : null}
+                <Typography.Text type="secondary" style={{ display: 'block', marginTop: 4 }}>
+                  Máx. 10 MB por archivo. Se guardan como blobs y viajan con el envío.
+                </Typography.Text>
+              </div>
               <Input.TextArea
                 rows={4}
                 placeholder="Texto de la respuesta"

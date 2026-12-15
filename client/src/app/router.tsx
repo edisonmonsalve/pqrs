@@ -92,7 +92,7 @@ export const router = createBrowserRouter([
       { path: 'catalogos', element: <Navigate to="/admin/catalogos" replace /> },
       { path: 'auditoria', element: <Navigate to="/admin/auditoria" replace /> },
       { path: 'dashboard', element: <Navigate to="/tablero" replace /> },
-      { path: 'casos/:id', element: <Navigate to="/casos" replace /> },
+      { path: 'casos/:id', element: <CasesPage /> },
     ],
   },
   {
