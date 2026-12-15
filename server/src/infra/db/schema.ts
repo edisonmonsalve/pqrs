@@ -221,6 +221,7 @@ export const cases = mysqlTable(
   (table) => [
     uniqueIndex('cases_radicado_uq').on(table.radicado),
     uniqueIndex('cases_provisional_radicado_uq').on(table.provisionalRadicado),
+    index('cases_classification_deadline_idx').on(table.classificationStatus, table.deadlineAt),
     index('cases_status_deadline_idx').on(table.status, table.deadlineAt),
     index('cases_assignee_status_idx').on(table.assigneeId, table.status),
     index('cases_client_idx').on(table.clientId),
@@ -229,6 +230,8 @@ export const cases = mysqlTable(
     index('cases_internal_goal_idx').on(table.internalGoalAt),
     index('cases_received_idx').on(table.receivedAt),
     index('cases_thread_root_idx').on(table.threadRootHash),
+    index('cases_last_message_idx').on(sql`${table.lastMessageId}(191)`),
+    index('cases_thread_root_message_idx').on(sql`${table.threadRootMessageId}(191)`),
     check(
       'cases_status_chk',
       sql`${table.status} in ('RADICADA', 'ASIGNADA', 'EN_GESTION', 'RESPONDIDA', 'CERRADA', 'REABIERTA')`,
@@ -318,6 +321,7 @@ export const emailMessages = mysqlTable(
     uniqueIndex('email_messages_mailbox_message_uq').on(table.mailboxId, table.messageIdHash),
     index('email_messages_case_idx').on(table.caseId, table.createdAt),
     index('email_messages_fingerprint_idx').on(table.mailboxId, table.fingerprint),
+    index('email_messages_message_id_idx').on(sql`${table.messageId}(191)`),
     check('email_messages_direction_chk', sql`${table.direction} in ('INBOUND', 'OUTBOUND')`),
   ],
 );
@@ -427,6 +431,7 @@ export const caseResponses = mysqlTable(
   },
   (table) => [
     index('case_responses_case_idx').on(table.caseId, table.createdAt),
+    index('case_responses_provider_message_idx').on(sql`${table.providerMessageId}(191)`),
     check(
       'case_responses_status_chk',
       sql`${table.status} in ('DRAFT', 'PENDING_APPROVAL', 'SENT', 'FAILED')`,
