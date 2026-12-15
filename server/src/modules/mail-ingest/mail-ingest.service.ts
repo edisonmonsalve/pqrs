@@ -4,6 +4,13 @@ import type { Clock } from '../../infra/clock.js';
 import { isDuplicateEntryError } from '../../infra/db/errors.js';
 import { conflict } from '../../infra/http/errors.js';
 import type { AuditContext, AuditWriter } from '../audit/audit.types.js';
+import {
+  blobStorageKey,
+  extensionForContentType,
+  normalizeContentId,
+  rewriteCidReferences,
+  rewriteInlineImages,
+} from './mail-assets.js';
 import { sha256Hex } from './mail-parser.js';
 import type {
   AttachmentStorage,
@@ -22,9 +29,14 @@ export interface MailIngestServiceDeps {
   maxMessagesPerRun: number;
 }
 
-function safeExtension(filename: string): string {
-  const match = filename.toLowerCase().match(/(\.[a-z0-9]{1,10})$/);
-  return match?.[1] ?? '';
+interface PreparedAttachment {
+  id: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+  storageKey: string;
+  sha256: string;
+  content: Buffer;
 }
 
 function validDateOrNull(value: Date | null): Date | null {
@@ -113,8 +125,21 @@ export class MailIngestService {
     return result;
   }
 
-  private async cleanupFiles(storageKeys: string[]): Promise<void> {
-    await Promise.allSettled(storageKeys.map((storageKey) => this.storage.remove(storageKey)));
+  private async cleanupFiles(ownedKeys: string[], blobKeys: string[]): Promise<void> {
+    await Promise.allSettled(ownedKeys.map((storageKey) => this.storage.remove(storageKey)));
+    if (blobKeys.length === 0) return;
+
+    try {
+      const referenced = new Set(await this.repository.findReferencedAttachmentKeys(blobKeys));
+      await Promise.allSettled(
+        blobKeys
+          .filter((storageKey) => !referenced.has(storageKey))
+          .map((storageKey) => this.storage.remove(storageKey)),
+      );
+    } catch {
+      // Si no se puede verificar si el blob es compartido, es preferible
+      // conservarlo antes que romper adjuntos de correos ya confirmados.
+    }
   }
 
   private async ingestMessage(
@@ -156,38 +181,85 @@ export class MailIngestService {
       validDateOrNull(message.dateHeader) ??
       this.clock.now();
     const dateHeader = validDateOrNull(message.dateHeader) ?? receivedAt;
-    const html = message.html?.length ? message.html : null;
 
-    // El crudo .eml, el HTML y los adjuntos se escriben antes de la
-    // transacción (ADR-007) y se limpian si la transacción falla. Cada correo
-    // usa su propio nombre para que una respuesta del hilo no pise al original.
+    const prepared: PreparedAttachment[] = [];
+    const bySha = new Map<string, PreparedAttachment>();
+    const byContentId = new Map<string, PreparedAttachment>();
+
+    const registerAttachment = (input: {
+      filename: string;
+      contentType: string;
+      content: Buffer;
+      contentId?: string | null;
+    }): PreparedAttachment => {
+      const sha256 = sha256Hex(input.content);
+      const record: PreparedAttachment = {
+        id: randomUUID(),
+        filename: (input.filename.trim() || 'adjunto-sin-nombre').slice(0, 255),
+        contentType: (input.contentType.trim() || 'application/octet-stream').slice(0, 120),
+        sizeBytes: input.content.length,
+        storageKey: blobStorageKey(sha256),
+        sha256,
+        content: input.content,
+      };
+      prepared.push(record);
+      if (!bySha.has(sha256)) bySha.set(sha256, record);
+      const contentId = normalizeContentId(input.contentId);
+      if (contentId && !byContentId.has(contentId)) byContentId.set(contentId, record);
+      return record;
+    };
+
+    for (const attachment of message.attachments) {
+      registerAttachment(attachment);
+    }
+
+    let html = message.html?.length ? message.html : null;
+    if (html) {
+      if (byContentId.size > 0) {
+        html = rewriteCidReferences(
+          html,
+          (contentId) => byContentId.get(contentId)?.id ?? null,
+        ).html;
+      }
+      html = rewriteInlineImages(html, (asset) => {
+        const existing = bySha.get(asset.sha256);
+        if (existing) return existing.id;
+        // Imagen embebida que el proveedor no expuso como parte separada:
+        // se registra como adjunto y se comparte el mismo blob por contenido.
+        return registerAttachment({
+          filename: `inline-${asset.sha256.slice(0, 12)}.${extensionForContentType(asset.contentType)}`,
+          contentType: asset.contentType,
+          content: asset.content,
+        }).id;
+      }).html;
+    }
+
+    // El crudo .eml, el HTML normalizado y los blobs de adjuntos se escriben
+    // antes de la transacción (ADR-007) y se limpian si la transacción falla.
+    // Los adjuntos usan una clave compartida por SHA-256: el mismo logo o
+    // imagen en varios correos ocupa un solo archivo. Cada correo conserva su
+    // propio .eml/.html para que una respuesta del hilo no pise al original.
     const rawPath = `${caseId}/${emailId}.eml`;
     const bodyHtmlPath = html ? `${caseId}/${emailId}.html` : null;
-    const writtenKeys: string[] = [];
-    const attachments: Parameters<MailIngestRepository['createIngestedCase']>[0]['attachments'] =
-      [];
+    const ownedKeys = bodyHtmlPath ? [rawPath, bodyHtmlPath] : [rawPath];
+    const writtenBlobKeys: string[] = [];
+    const uniqueBlobs = new Map<string, Buffer>();
+    for (const record of prepared) {
+      if (!uniqueBlobs.has(record.storageKey)) {
+        uniqueBlobs.set(record.storageKey, record.content);
+      }
+    }
 
     try {
-      writtenKeys.push(rawPath);
       await this.storage.save(rawPath, message.raw);
 
       if (html && bodyHtmlPath) {
-        writtenKeys.push(bodyHtmlPath);
         await this.storage.save(bodyHtmlPath, Buffer.from(html, 'utf8'));
       }
 
-      for (const attachment of message.attachments) {
-        const storageKey = `${caseId}/${randomUUID()}${safeExtension(attachment.filename)}`;
-        writtenKeys.push(storageKey);
-        await this.storage.save(storageKey, attachment.content);
-        attachments.push({
-          id: randomUUID(),
-          filename: attachment.filename.slice(0, 255),
-          contentType: attachment.contentType.slice(0, 120),
-          sizeBytes: attachment.content.length,
-          storageKey,
-          sha256: sha256Hex(attachment.content),
-        });
+      for (const [storageKey, content] of uniqueBlobs) {
+        writtenBlobKeys.push(storageKey);
+        await this.storage.save(storageKey, content);
       }
 
       const data: Parameters<MailIngestRepository['createIngestedCase']>[0] = {
@@ -209,7 +281,14 @@ export class MailIngestService {
         text: message.text,
         bodyHtmlPath,
         rawPath,
-        attachments,
+        attachments: prepared.map((record) => ({
+          id: record.id,
+          filename: record.filename,
+          contentType: record.contentType,
+          sizeBytes: record.sizeBytes,
+          storageKey: record.storageKey,
+          sha256: record.sha256,
+        })),
         actorUserId: actor.id,
         actorRole: actor.role,
         context,
@@ -223,7 +302,7 @@ export class MailIngestService {
       await this.repository.createIngestedCase(data);
       return 'created';
     } catch (error) {
-      await this.cleanupFiles(writtenKeys);
+      await this.cleanupFiles(ownedKeys, writtenBlobKeys);
       if (isDuplicateEntryError(error)) {
         return 'duplicate';
       }

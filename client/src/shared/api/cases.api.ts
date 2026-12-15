@@ -18,7 +18,7 @@ import type {
   PqrTypeDto,
   TransitionCaseInput,
 } from '@pqr/shared';
-import { apiDownload, apiRequest } from './http';
+import { apiBlob, apiDownload, apiRequest } from './http';
 
 export interface ListCasesParams {
   page: number;
@@ -110,6 +110,13 @@ export const casesApi = {
     return apiDownload(
       `/cases/${caseId}/emails/${emailId}/attachments/${attachmentId}/download`,
       filename,
+    );
+  },
+
+  attachmentBlob(caseId: string, emailId: string, attachmentId: string) {
+    return apiBlob(
+      `/cases/${caseId}/emails/${emailId}/attachments/${attachmentId}/download`,
+      'No se pudo cargar la imagen del correo',
     );
   },
 

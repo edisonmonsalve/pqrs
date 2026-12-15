@@ -5,6 +5,7 @@ export interface ParsedAttachment {
   filename: string;
   contentType: string;
   content: Buffer;
+  contentId?: string | null;
 }
 
 export interface ParsedInboundEmail {
@@ -81,6 +82,7 @@ export interface NewIngestedCaseData {
 export interface MailIngestRepository {
   ensureMailbox(email: string): Promise<MailboxRecord>;
   messageExists(mailboxId: string, messageIdHash: string, fingerprint: string): Promise<boolean>;
+  findReferencedAttachmentKeys(storageKeys: string[]): Promise<string[]>;
   findCaseIdByAnyMessageId(messageIds: string[]): Promise<string | null>;
   createIngestedCase(data: NewIngestedCaseData): Promise<string>;
   attachEmailToCase(data: NewIngestedCaseData): Promise<void>;

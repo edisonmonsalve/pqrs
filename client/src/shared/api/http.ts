@@ -118,8 +118,7 @@ export async function apiRequest<T>(
   return (await response.json()) as T;
 }
 
-/** Descarga un archivo binario autenticado y lo guarda con el nombre indicado. */
-export async function apiDownload(path: string, filename: string): Promise<void> {
+async function fetchAuthenticatedBinary(path: string, fallbackMessage: string): Promise<Response> {
   const attempt = async (): Promise<Response> => {
     const headers = new Headers();
     if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
@@ -146,11 +145,17 @@ export async function apiDownload(path: string, filename: string): Promise<void>
     throw new ApiError(
       response.status,
       payload?.error?.code ?? 'INTERNAL_ERROR',
-      payload?.error?.message ?? 'No se pudo descargar el archivo',
+      payload?.error?.message ?? fallbackMessage,
       payload?.error?.details,
     );
   }
 
+  return response;
+}
+
+/** Descarga un archivo binario autenticado y lo guarda con el nombre indicado. */
+export async function apiDownload(path: string, filename: string): Promise<void> {
+  const response = await fetchAuthenticatedBinary(path, 'No se pudo descargar el archivo');
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -160,4 +165,10 @@ export async function apiDownload(path: string, filename: string): Promise<void>
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(url);
+}
+
+/** Obtiene un archivo binario autenticado para usarlo dentro de la interfaz. */
+export async function apiBlob(path: string, fallbackMessage = 'No se pudo cargar el archivo') {
+  const response = await fetchAuthenticatedBinary(path, fallbackMessage);
+  return response.blob();
 }

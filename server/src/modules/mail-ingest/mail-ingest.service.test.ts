@@ -1,7 +1,9 @@
 import type { AuthUser } from '@pqr/shared';
+import { emailInlineAssetUrl } from '@pqr/shared';
 import { describe, expect, it } from 'vitest';
 import type { Clock } from '../../infra/clock.js';
 import type { AuditEventInput, AuditWriter } from '../audit/audit.types.js';
+import { blobStorageKey } from './mail-assets.js';
 import { sha256Hex } from './mail-parser.js';
 import { MailIngestService } from './mail-ingest.service.js';
 import type {
@@ -78,11 +80,23 @@ class FakeRepository implements MailIngestRepository {
   readonly existingHashes = new Set<string>();
   readonly existingFingerprints = new Set<string>();
   readonly created: NewIngestedCaseData[] = [];
+  readonly attached: NewIngestedCaseData[] = [];
+  readonly extraReferencedKeys = new Set<string>();
   cursor: { uidValidity: number; lastUid: number } | null = null;
   createError: unknown = null;
 
   async ensureMailbox(): Promise<MailboxRecord> {
     return this.mailbox;
+  }
+
+  async findReferencedAttachmentKeys(storageKeys: string[]): Promise<string[]> {
+    const stored = new Set([
+      ...this.extraReferencedKeys,
+      ...[...this.created, ...this.attached].flatMap((data) =>
+        data.attachments.map((attachment) => attachment.storageKey),
+      ),
+    ]);
+    return storageKeys.filter((storageKey) => stored.has(storageKey));
   }
 
   async messageExists(
@@ -100,7 +114,6 @@ class FakeRepository implements MailIngestRepository {
   }
 
   readonly threadMap = new Map<string, string>();
-  readonly attached: NewIngestedCaseData[] = [];
 
   async findCaseIdByAnyMessageId(messageIds: string[]): Promise<string | null> {
     for (const id of messageIds) {
@@ -308,6 +321,79 @@ describe('MailIngestService', () => {
     expect([...storage.files.keys()].every((key) => key.startsWith(`${EXISTING_CASE_ID}/`))).toBe(
       true,
     );
+  });
+
+  it('replaces embedded images and cid references with attachment URLs and shares blobs across emails', async () => {
+    const logo = Buffer.from('logo-png');
+    const firma = Buffer.from('firma-png');
+    const inlineOnly = Buffer.from('inline-only-png');
+    const firstMessage = makeMessage({
+      uid: 108,
+      messageId: 'assets-a@example.com',
+      html:
+        `<img src="data:image/png;base64,${logo.toString('base64')}">` +
+        '<img src="cid:firma@discol">',
+      attachments: [
+        { filename: 'logo.png', contentType: 'image/png', content: logo },
+        {
+          filename: 'firma.png',
+          contentType: 'image/png',
+          content: firma,
+          contentId: '<firma@discol>',
+        },
+      ],
+    });
+    const secondMessage = makeMessage({
+      uid: 109,
+      messageId: 'assets-b@example.com',
+      html:
+        `<img src="data:image/png;base64,${inlineOnly.toString('base64')}">` +
+        `<img src="data:image/png;base64,${logo.toString('base64')}">`,
+      attachments: [{ filename: 'logo-otra-vez.png', contentType: 'image/png', content: logo }],
+    });
+    const { service, repository, storage } = makeService([firstMessage, secondMessage]);
+
+    const result = await service.run(actor, {});
+
+    expect(result).toMatchObject({ scanned: 2, created: 2, failed: 0 });
+    const first = repository.created[0];
+    const second = repository.created[1];
+    expect(first?.attachments).toHaveLength(2);
+    expect(second?.attachments).toHaveLength(2);
+    expect(first?.attachments[0]?.storageKey).toBe(blobStorageKey(sha256Hex(logo)));
+    expect(first?.attachments[0]?.storageKey).toBe(second?.attachments[0]?.storageKey);
+
+    const firstHtml = storage.files.get(first?.bodyHtmlPath ?? '')?.toString('utf8') ?? '';
+    expect(firstHtml).toContain(emailInlineAssetUrl(first?.attachments[0]?.id ?? ''));
+    expect(firstHtml).toContain(emailInlineAssetUrl(first?.attachments[1]?.id ?? ''));
+    expect(firstHtml).not.toContain('data:image');
+    expect(firstHtml).not.toContain('cid:');
+
+    const secondHtml = storage.files.get(second?.bodyHtmlPath ?? '')?.toString('utf8') ?? '';
+    expect(secondHtml).toContain(emailInlineAssetUrl(second?.attachments[0]?.id ?? ''));
+    expect(secondHtml).toContain(emailInlineAssetUrl(second?.attachments[1]?.id ?? ''));
+    expect(second?.attachments[1]?.filename).toMatch(/^inline-[0-9a-f]{12}\.png$/);
+    // 2 .eml + 2 .html + 3 blobs únicos (logo compartido, firma e imagen inline) = 7 archivos.
+    expect(storage.files.size).toBe(7);
+  });
+
+  it('keeps a shared blob when cleaning up a failed transaction', async () => {
+    const logo = Buffer.from('logo-compartido');
+    const blobKey = blobStorageKey(sha256Hex(logo));
+    const message = makeMessage({
+      uid: 110,
+      messageId: 'shared-fail@example.com',
+      html: '<p>Fallará</p>',
+      attachments: [{ filename: 'logo.png', contentType: 'image/png', content: logo }],
+    });
+    const { service, repository, storage } = makeService([message]);
+    repository.extraReferencedKeys.add(blobKey);
+    repository.createError = new Error('fallo de transacción');
+
+    const result = await service.run(actor, {});
+
+    expect(result).toMatchObject({ scanned: 1, created: 0, failed: 1 });
+    expect([...storage.files.keys()]).toEqual([blobKey]);
   });
 
   it('rejects the run when IMAP is not configured', async () => {

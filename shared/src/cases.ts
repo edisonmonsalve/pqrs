@@ -274,6 +274,36 @@ export interface CaseEmailHtmlDto {
   html: string | null;
 }
 
+// Los HTML de correo guardados reemplazan imágenes embebidas (data:image) por
+// URLs de este dominio reservado. El cliente las resuelve bajo demanda con los
+// adjuntos autenticados del correo antes de renderizar el HTML saneado.
+export const EMAIL_INLINE_ASSET_BASE_URL = 'https://assets.pqr.invalid';
+
+export function emailInlineAssetUrl(attachmentId: string): string {
+  return `${EMAIL_INLINE_ASSET_BASE_URL}/${attachmentId}`;
+}
+
+const EMAIL_INLINE_ASSET_PATTERN =
+  /https:\/\/assets\.pqr\.invalid\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi;
+
+export function findEmailInlineAssetIds(html: string): string[] {
+  const ids = new Set<string>();
+  for (const match of html.matchAll(EMAIL_INLINE_ASSET_PATTERN)) {
+    const id = match[1];
+    if (id) ids.add(id.toLowerCase());
+  }
+  return [...ids];
+}
+
+export function replaceEmailInlineAssetUrls(
+  html: string,
+  resolve: (attachmentId: string) => string | null,
+): string {
+  return html.replace(EMAIL_INLINE_ASSET_PATTERN, (match, attachmentId: string) => {
+    return resolve(attachmentId.toLowerCase()) ?? match;
+  });
+}
+
 export interface CaseDetailDto extends CaseDto {
   events: CaseEventDto[];
   notes: CaseNoteDto[];

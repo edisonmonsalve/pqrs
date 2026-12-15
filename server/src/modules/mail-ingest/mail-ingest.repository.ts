@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
@@ -43,7 +43,16 @@ export class FsAttachmentStorage implements AttachmentStorage {
   async save(storageKey: string, content: Buffer): Promise<void> {
     const target = this.pathFor(storageKey);
     await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, content);
+    // Escritura atómica: evita dejar un archivo truncado si el proceso se
+    // interrumpe mientras reemplaza un HTML o guarda un blob.
+    const temporary = `${target}.${process.pid}.${randomUUID()}.tmp`;
+    await writeFile(temporary, content);
+    try {
+      await rename(temporary, target);
+    } catch (error) {
+      await rm(temporary, { force: true });
+      throw error;
+    }
   }
 
   async read(storageKey: string): Promise<Buffer> {
@@ -141,6 +150,17 @@ export class DrizzleMailIngestRepository implements MailIngestRepository {
       )
       .limit(1);
     return rows.length > 0;
+  }
+
+  async findReferencedAttachmentKeys(storageKeys: string[]): Promise<string[]> {
+    const keys = [...new Set(storageKeys)];
+    if (keys.length === 0) return [];
+    const rows = await this.db
+      .select({ storageKey: attachments.storageKey })
+      .from(attachments)
+      .where(inArray(attachments.storageKey, keys))
+      .groupBy(attachments.storageKey);
+    return rows.map((row) => row.storageKey);
   }
 
   async createIngestedCase(data: NewIngestedCaseData): Promise<string> {

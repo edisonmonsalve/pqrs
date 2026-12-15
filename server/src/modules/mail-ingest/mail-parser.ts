@@ -34,6 +34,7 @@ function mapAttachment(attachment: Attachment): ParsedAttachment {
     filename: attachment.filename?.trim() || 'adjunto-sin-nombre',
     contentType: attachment.contentType || 'application/octet-stream',
     content: attachment.content,
+    contentId: attachment.cid ?? attachment.contentId ?? null,
   };
 }
 
