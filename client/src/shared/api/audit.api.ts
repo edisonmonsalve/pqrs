@@ -7,6 +7,7 @@ export interface ListAuditEventsParams {
   action?: string;
   excludeAction?: string;
   entityType?: string;
+  order?: 'asc' | 'desc';
 }
 
 export const auditApi = {
@@ -18,6 +19,7 @@ export const auditApi = {
     if (params.action) searchParams.set('action', params.action);
     if (params.excludeAction) searchParams.set('excludeAction', params.excludeAction);
     if (params.entityType) searchParams.set('entityType', params.entityType);
+    if (params.order) searchParams.set('order', params.order);
 
     return apiRequest<PaginatedResponse<AuditEventDto>>(`/audit-events?${searchParams.toString()}`);
   },
