@@ -22,3 +22,4 @@ ADR-032 introdujo pictogramas propios por cliente (gota/flama) para no versionar
 
 - Dev server sirve ambos archivos (200, tipos correctos) y el build de producción los incluye en `dist/brands/`.
 - Suite y build en verde; lint/formato sin observaciones.
+- El watermark de la tarjeta usa la imagen oficial centrada sobre el área principal (42% horizontal, centrada vertical, rotación −8°), detrás del contenido (z-index 0), para alinearlo con el logo del chip sin competir con la columna de vencimiento.
