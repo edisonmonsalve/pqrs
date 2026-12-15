@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, like, lte, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gte, like, lte, ne, type SQL } from 'drizzle-orm';
 import type { AuditEventDto, ListAuditEventsQuery } from '@pqr/shared';
 import type { Database } from '../../infra/db/client.js';
 import { auditEvents, users } from '../../infra/db/schema.js';
@@ -20,6 +20,9 @@ export class DrizzleAuditReader implements AuditReader {
 
     if (query.action) {
       filters.push(like(auditEvents.action, `%${query.action}%`));
+    }
+    if (query.excludeAction) {
+      filters.push(ne(auditEvents.action, query.excludeAction));
     }
     if (query.entityType) {
       filters.push(eq(auditEvents.entityType, query.entityType));

@@ -256,6 +256,19 @@ describe('MailIngestService', () => {
     expect(event?.after).toMatchObject({ origin: 'SCHEDULED' });
   });
 
+  it('does not audit scheduled empty runs but audits manual empty runs', async () => {
+    const scheduled = makeService([]);
+    const scheduledResult = await scheduled.service.run(SYSTEM_INGEST_ACTOR, {});
+    expect(scheduledResult.scanned).toBe(0);
+    expect(scheduled.audit.events.some((event) => event.action === 'EMAIL_INGEST_RUN')).toBe(false);
+
+    const manual = makeService([]);
+    await manual.service.run(actor, {});
+    const event = manual.audit.events.at(-1);
+    expect(event?.action).toBe('EMAIL_INGEST_RUN');
+    expect(event?.after).toMatchObject({ scanned: 0, origin: 'MANUAL' });
+  });
+
   it('extracts labeled mail fields (RF-03) into the ingested case data', async () => {
     const labeled = makeMessage({
       uid: 110,

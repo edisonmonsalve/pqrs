@@ -132,15 +132,21 @@ export class MailIngestService {
       lastUid,
     };
 
-    await this.audit.record({
-      actorUserId: actor.id,
-      actorRole: actor.role,
-      action: 'EMAIL_INGEST_RUN',
-      entityType: 'mailbox',
-      entityId: mailbox.id,
-      after: { ...result, origin: actor.id ? 'MANUAL' : 'SCHEDULED' },
-      ...context,
-    });
+    // Las corridas programadas sin mensajes nuevos no se auditan: con el
+    // polling del worker (cada 120 s) llenarían el visor de ruido vacío.
+    // El disparo manual sí se audita siempre (alguien pidió sincronizar).
+    const isScheduledEmptyRun = actor.id === null && result.scanned === 0;
+    if (!isScheduledEmptyRun) {
+      await this.audit.record({
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        action: 'EMAIL_INGEST_RUN',
+        entityType: 'mailbox',
+        entityId: mailbox.id,
+        after: { ...result, origin: actor.id ? 'MANUAL' : 'SCHEDULED' },
+        ...context,
+      });
+    }
 
     return result;
   }
