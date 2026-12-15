@@ -49,8 +49,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\stop-mariadb.ps1
 # Arranque automático con Windows (consola de administrador, tras detener la instancia)
 powershell -ExecutionPolicy Bypass -File .\scripts\register-mariadb-service.ps1
 
-# Respaldo comprimido (conserva 7 por defecto; -Keep N para cambiar retención)
+# Respaldo comprimido solo de base (conserva 7 por defecto; -Keep N para cambiar retención)
 powershell -ExecutionPolicy Bypass -File .\scripts\backup-mariadb.ps1
+
+# Respaldo completo diario (base + data/uploads + manifiesto; RNF-06)
+powershell -ExecutionPolicy Bypass -File .\scripts\backup-pqr.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\restore-pqr.ps1 -BackupDir data\backups\<sello>        # dry-run: verifica hashes
+powershell -ExecutionPolicy Bypass -File .\scripts\restore-pqr.ps1 -BackupDir data\backups\<sello> -Apply # restaurar (API detenida)
+powershell -ExecutionPolicy Bypass -File .\scripts\register-backup-task.ps1                                # tarea diaria 02:00 (admin)
 
 # Optimizar HTML e imágenes históricos (idempotente; respaldar antes y sin ingesta activa)
 npm run db:optimize-email-assets
@@ -85,22 +91,29 @@ WHERE TABLE_SCHEMA = 'pqr' ORDER BY DATA_LENGTH DESC;"
 
 ### Restauración
 
-El respaldo incluye `DROP TABLE IF EXISTS` y `CREATE TABLE`. Para restaurar,
-detén la API, respalda el estado actual y ejecuta el dump en una base vacía o
-controlada:
+Restauración completa (base + archivos, ADR-018): detén la API, respalda el
+estado actual y ejecuta el script de restauración. Por defecto es dry-run
+(verifica SHA-256 del manifiesto y muestra el plan sin escribir):
 
-1. Descomprime el `.sql.gz` (7-Zip o `System.IO.Compression.GZipStream` de
-   PowerShell) a un `.sql`.
-2. `& "$bin\mariadb.exe" --host=127.0.0.1 --user=pqr --password=pqr_dev_password pqr --execute="source C:/ruta/respaldo.sql"`.
-3. Verifica `/health/ready`, `mariadb-check` y conteos de tablas (`cases`,
-   `email_messages`, `users`).
+```powershell
+# 1) Verificar el respaldo (no escribe nada)
+powershell -ExecutionPolicy Bypass -File .\scripts\restore-pqr.ps1 -BackupDir data\backups\<sello>
 
-El respaldo lógico de MariaDB **no incluye** los archivos de `data/uploads`
-(crudos `.eml`, HTML y blobs de adjuntos); al restaurar en otro entorno hay que
-copiar también esa carpeta, o configurar `UPLOAD_DIR` al volumen que corresponda.
-Los metadatos y las rutas relativas viven en la base, así que una base sin sus
-archivos deja el visor HTML y las descargas sin contenido. Para producción,
-respaldar ambos de forma coordinada.
+# 2) Restaurar (la base destino debe existir; los archivos actuales se
+#    renombran a <uploads>.pre-restore-<sello> antes de sobrescribir)
+powershell -ExecutionPolicy Bypass -File .\scripts\restore-pqr.ps1 -BackupDir data\backups\<sello> -Apply
+```
+
+El script incluye `DROP TABLE IF EXISTS`/`CREATE TABLE` vía dump y verifica
+al final que el conteo de `cases` coincida con el manifiesto. Verifica
+después `/health/ready` y `mariadb-check`. Los metadatos y las rutas relativas
+viven en la base, así que una base sin sus archivos deja el visor HTML y las
+descargas sin contenido: producción respalda **ambos** de forma coordinada
+(`scripts\backup-pqr.ps1`: `db.sql.gz` + `uploads.zip` + `manifest.json` con
+conteos y SHA-256; retención por días `-RetentionDays`; tarea diaria con
+`scripts\register-backup-task.ps1`, consola de administrador). El script
+histórico `scripts\backup-mariadb.ps1` (solo base) se conserva para respaldos
+rápidos de desarrollo.
 
 El 2026-12-15 se realizaron dos ensayos de restauración completos en una
 instancia MariaDB temporal en el puerto `3307` (datadir temporal, sin tocar la
@@ -112,8 +125,15 @@ el respaldo optimizado de ~0,62 MB, cargó con `exit 0` en 0,8 s y verificó
 `cases=401`, `email_messages=400`, `attachments=2094`,
 `emails_con_html=382`, `__drizzle_migrations=4` y la ausencia de la columna
 `body_html`. Las instancias temporales se detuvieron y eliminaron al finalizar.
-Antes de producción debe repetirse con la política de respaldo y retención
-final, incluido un responsable y una alerta por fallo.
+
+El 2026-12-15 se ensayó además la restauración completa con
+`scripts\restore-pqr.ps1` (ADR-018): respaldo real (`db.sql.gz` +
+`uploads.zip` de 681 MB, manifiesto con SHA-256), hashes verificados en
+dry-run, restauración aplicada sobre la propia base local con archivos a una
+carpeta temporal, conteos coincidentes (415 casos, 1.544 archivos) y hashes
+de archivos restaurados idénticos a los originales. Antes de producción debe
+repetirse en el servidor destino con la política final (copia fuera del host,
+cifrado, responsable y alerta por fallo).
 
 ## Seguridad y pendientes que requieren `root`
 

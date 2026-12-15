@@ -207,6 +207,7 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 | [ADR-015](docs/adr/0015-tablero-informes.md)                 | Tablero e informes de cumplimiento (RF-27 a RF-29)       |
 | [ADR-016](docs/adr/0016-migracion-historico-hoja-calculo.md) | Migración del histórico de la hoja de cálculo (RF-32)    |
 | [ADR-017](docs/adr/0017-pruebas-de-carga-rnf05.md)           | Pruebas de carga RNF-05 (bandeja < 2 s con 10.000 casos) |
+| [ADR-018](docs/adr/0018-respaldo-restauracion-rnf06.md)      | Respaldo diario completo y restauración probada (RNF-06) |
 
 ## Seguridad
 
@@ -226,7 +227,7 @@ Los tokens de los PNG están aplicados en `client/src/app/theme.ts` y `client/sr
 1. Cerrar con Discol y jurídico las decisiones de la sección 9 de la revisión (plazos, festivos, alertas, cierre/reapertura) y cargar el calendario oficial de festivos —ya puede cargarse desde Administración → Catálogos → Festivos (sin cambios de código), pero el calendario oficial aún no está validado—.
 2. Operar la ingesta IMAP con buzones reales de prueba: el worker programado ya está implementado y es opt-in (`IMAP_WORKER_ENABLED=true`); falta activarlo con un buzón de ensayo y cerrar límites y corpus anonimizado.
 3. Probar el envío SMTP contra un servidor real (Mailpit/DreamHost de ensayo) y cargar los textos oficiales de plantillas de respuesta validados por Discol/Jurídico (el mecanismo RF-19 ya está implementado).
-4. Añadir respaldos diarios de BD + `data/uploads` con restauración probada (RNF-06) y repetir la prueba de carga en el servidor destino (MariaDB 11.4/Docker).
+4. Llevar a producción los respaldos RNF-06 ya implementados y ensayados en local (`scripts\backup-pqr.ps1`/`restore-pqr.ps1`): copia fuera del host, cifrado, responsable/alerta por fallo, y repetir prueba de carga y restauración en el servidor destino (MariaDB 11.4/Docker).
 5. Ejecutar `docker compose up --build` en un equipo con Docker y verificar la migración real.
 
 ## Documentación
