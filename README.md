@@ -6,7 +6,7 @@ El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/
 
 ## Estado actual
 
-**V0 — Fundaciones + V1 inicial (casos y bandeja).** La base técnica está montada y verificada con typecheck, lint, pruebas y build. Existe radicación manual de casos, bandeja con filtros y riesgo de vencimiento, asignación, máquina de estados, notas, respuesta por SMTP con hilo (borrador→envío), clasificación de pendientes y generación deduplicada de alertas, con plazos **provisionales** parametrizables (15 días hábiles, meta interna de 2), administración en pantalla de clientes, tipos de PQR, plazos SLA y festivos (RF-12) y plantillas de respuesta por tipo con variables (RF-19). Informes todavía no están implementados.
+**V0 — Fundaciones + V1 inicial (casos y bandeja).** La base técnica está montada y verificada con typecheck, lint, pruebas y build. Existe radicación manual de casos, bandeja con filtros y riesgo de vencimiento, asignación, máquina de estados, notas, respuesta por SMTP con hilo (borrador→envío), clasificación de pendientes y generación deduplicada de alertas, con plazos **provisionales** parametrizables (15 días hábiles, meta interna de 2), administración en pantalla de clientes, tipos de PQR, plazos SLA y festivos (RF-12) y plantillas de respuesta por tipo con variables (RF-19), tablero e informes de cumplimiento (V3).
 
 | Área                                                     | Estado                                                                                                                                                                                                                                                                                                                                                   |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -20,7 +20,7 @@ El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/
 | Plantillas de respuesta (RF-19)                          | Funcional en API (`/templates`, borradores con `templateId`) y en Administración → Catálogos → Plantillas + selector en el detalle del caso; variables: radicado, nombre, correo, cliente, tipo, asunto, fecha y fecha límite. Los textos oficiales los define Discol/Jurídico                                                                           |
 | Login y layout protegido                                 | Funcional                                                                                                                                                                                                                                                                                                                                                |
 | Bandeja y detalle de casos                               | Funcional con datos reales (radicación, asignación, transiciones, notas, respuesta SMTP, clasificación, riesgo y alertas)                                                                                                                                                                                                                                |
-| Tablero e informes                                       | Pantallas informativas; lógica en V3                                                                                                                                                                                                                                                                                                                     |
+| Tablero e informes (RF-27 a RF-29)                       | Funcionales con datos reales: KPIs de cumplimiento/riesgo/vencidos/tiempo medio, serie diaria, cortes por estado/cliente/tipo/responsable y exportación CSV compatible con Excel. Definiciones provisionales (sin formato oficial de informe aún)                                                                                                        |
 | Ingesta IMAP y adjuntos                                  | Disparo manual `POST /cases/ingest-email` y worker programado opt-in (`IMAP_WORKER_ENABLED`, `IMAP_POLL_INTERVAL_SECONDS`) por lotes (`IMAP_MAX_MESSAGES_PER_RUN`, 100 por defecto), cursor UID, deduplicación por Message-ID y huella; metadatos en MariaDB y crudos `.eml`, HTML y adjuntos en `data/uploads` (el visor descarga el HTML bajo demanda) |
 | Campos etiquetados del correo (RF-03)                    | Extractor del formato Acuacar (póliza, documento, nombre, correo, dirección, teléfono, descripción) al ingerir y por backfill (`db:extract-mail-fields`); se guardan en `cases.mail_fields_json` con faltantes calculados y se muestran en el detalle. El formato de Surtigas sigue pendiente de análisis                                                |
 | Clasificación automática (RF-07)                         | Al ingerir, si hay señales explícitas y sin ambigüedad de cliente (dominio/formulario/marca) y tipo (palabra del proceso), el caso nace clasificado con radicado y plazos (`classificationOrigin: AUTO`); si falta algo, queda pendiente con la sugerencia precargada en el detalle (`classificationSuggestion`)                                         |
@@ -186,22 +186,23 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 
 ## Decisiones de arquitectura
 
-| ADR                                                      | Decisión                                      |
-| -------------------------------------------------------- | --------------------------------------------- |
-| [ADR-001](docs/adr/0001-monolito-modular-monorepo.md)    | Monolito modular en monorepo npm              |
-| [ADR-002](docs/adr/0002-mariadb.md)                      | MariaDB 11.4 LTS                              |
-| [ADR-003](docs/adr/0003-drizzle-migraciones.md)          | Drizzle ORM y migraciones SQL                 |
-| [ADR-004](docs/adr/0004-autenticacion-jwt.md)            | JWT corto y refresh rotativo                  |
-| [ADR-005](docs/adr/0005-rbac.md)                         | RBAC con permisos compartidos                 |
-| [ADR-006](docs/adr/0006-auditoria-outbox.md)             | Auditoría de solo inserción y outbox          |
-| [ADR-007](docs/adr/0007-ingesta-correo.md)               | Ingesta IMAP idempotente (propuesta)          |
-| [ADR-008](docs/adr/0008-frontend-antd-tokens.md)         | React + Ant Design con tokens de los diseños  |
-| [ADR-009](docs/adr/0009-html-imagenes-correo.md)         | HTML e imágenes de correo en blobs            |
-| [ADR-010](docs/adr/0010-catalogos-plazos-festivos.md)    | Catálogos, plazos SLA y festivos (RF-12)      |
-| [ADR-011](docs/adr/0011-plantillas-respuesta.md)         | Plantillas de respuesta con variables (RF-19) |
-| [ADR-012](docs/adr/0012-worker-ingesta-programada.md)    | Worker programado de ingesta IMAP             |
-| [ADR-013](docs/adr/0013-extractor-campos-etiquetados.md) | Extractor de campos etiquetados (RF-03)       |
-| [ADR-014](docs/adr/0014-clasificacion-automatica.md)     | Clasificación automática conservadora (RF-07) |
+| ADR                                                      | Decisión                                           |
+| -------------------------------------------------------- | -------------------------------------------------- |
+| [ADR-001](docs/adr/0001-monolito-modular-monorepo.md)    | Monolito modular en monorepo npm                   |
+| [ADR-002](docs/adr/0002-mariadb.md)                      | MariaDB 11.4 LTS                                   |
+| [ADR-003](docs/adr/0003-drizzle-migraciones.md)          | Drizzle ORM y migraciones SQL                      |
+| [ADR-004](docs/adr/0004-autenticacion-jwt.md)            | JWT corto y refresh rotativo                       |
+| [ADR-005](docs/adr/0005-rbac.md)                         | RBAC con permisos compartidos                      |
+| [ADR-006](docs/adr/0006-auditoria-outbox.md)             | Auditoría de solo inserción y outbox               |
+| [ADR-007](docs/adr/0007-ingesta-correo.md)               | Ingesta IMAP idempotente (propuesta)               |
+| [ADR-008](docs/adr/0008-frontend-antd-tokens.md)         | React + Ant Design con tokens de los diseños       |
+| [ADR-009](docs/adr/0009-html-imagenes-correo.md)         | HTML e imágenes de correo en blobs                 |
+| [ADR-010](docs/adr/0010-catalogos-plazos-festivos.md)    | Catálogos, plazos SLA y festivos (RF-12)           |
+| [ADR-011](docs/adr/0011-plantillas-respuesta.md)         | Plantillas de respuesta con variables (RF-19)      |
+| [ADR-012](docs/adr/0012-worker-ingesta-programada.md)    | Worker programado de ingesta IMAP                  |
+| [ADR-013](docs/adr/0013-extractor-campos-etiquetados.md) | Extractor de campos etiquetados (RF-03)            |
+| [ADR-014](docs/adr/0014-clasificacion-automatica.md)     | Clasificación automática conservadora (RF-07)      |
+| [ADR-015](docs/adr/0015-tablero-informes.md)             | Tablero e informes de cumplimiento (RF-27 a RF-29) |
 
 ## Seguridad
 
