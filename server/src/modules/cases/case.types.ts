@@ -352,6 +352,8 @@ export interface CaseRepository {
     onDateKey: string,
   ): Promise<SlaRuleRecord | null>;
   getSettingNumber(key: string): Promise<number | null>;
+  getSettingJson(key: string): Promise<unknown | null>;
+  setSettingJson(key: string, value: unknown, updatedById: string | null): Promise<void>;
   listHolidayKeys(fromYear: number, toYear: number): Promise<string[]>;
   findResponseTemplateById(id: string): Promise<ResponseTemplateRecord | null>;
   listActiveResponseTemplatesForCase(

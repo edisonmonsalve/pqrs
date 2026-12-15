@@ -1,5 +1,5 @@
 import type { AuditContext } from '../audit/audit.types.js';
-import type { Role, StoredMailFields } from '@pqr/shared';
+import type { ClassificationParams, Role, StoredMailFields } from '@pqr/shared';
 
 export interface ParsedAttachment {
   filename: string;
@@ -89,6 +89,8 @@ export interface IngestActor {
   id: string | null;
   role: Role | null;
 }
+
+export type ClassificationParamsProvider = () => Promise<ClassificationParams>;
 
 /** Puerto de clasificación automática (RF-07) que la ingesta invoca tras crear el caso. */
 export interface AutoClassifierPort {

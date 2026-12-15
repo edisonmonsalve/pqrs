@@ -91,6 +91,7 @@ export function createContainer() {
     clock: systemClock,
     maxMessagesPerRun: env.IMAP_MAX_MESSAGES_PER_RUN,
     autoClassifier: caseService,
+    classificationParamsProvider: () => caseService.getClassificationParams(),
   });
 
   const mailIngestWorker = new MailIngestWorker({

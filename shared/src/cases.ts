@@ -140,10 +140,20 @@ export const assignCaseSchema = z.object({
 
 export type AssignCaseInput = z.infer<typeof assignCaseSchema>;
 
-export const transitionCaseSchema = z.object({
-  toStatus: z.enum(CASE_STATUSES),
-  note: z.string().trim().max(500).optional(),
-});
+export const transitionCaseSchema = z
+  .object({
+    toStatus: z.enum(CASE_STATUSES),
+    note: z.string().trim().max(500).optional(),
+  })
+  .superRefine((value, context) => {
+    if (value.toStatus === 'REABIERTA' && (!value.note || value.note.length < 3)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['note'],
+        message: 'Ingresa el motivo de la reapertura (mínimo 3 caracteres)',
+      });
+    }
+  });
 
 export type TransitionCaseInput = z.infer<typeof transitionCaseSchema>;
 

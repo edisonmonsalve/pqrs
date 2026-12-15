@@ -26,6 +26,7 @@ export const PERMISSIONS = [
   'admin:holidays',
   'admin:users',
   'admin:templates',
+  'admin:classification',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

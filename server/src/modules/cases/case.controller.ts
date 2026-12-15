@@ -2,6 +2,8 @@ import { Router, type RequestHandler } from 'express';
 import {
   addCaseNoteSchema,
   assignCaseSchema,
+  classificationParamsSchema,
+  classificationPreviewSchema,
   classifyCaseSchema,
   createCaseResponseSchema,
   createCaseSchema,
@@ -35,6 +37,44 @@ export function createCaseRouter(deps: CaseRouterDeps): Router {
   router.use(deps.requireAuth);
 
   // Datos de referencia para formularios y asignación (antes de /:id).
+  // Parámetros de clasificación automática editables (RF-07 / ADR-019).
+  router.get(
+    '/classification-params',
+    deps.requirePermission('admin:classification'),
+    asyncHandler(async (_req, res) => {
+      res.json({ data: await service.getClassificationParams() });
+    }),
+  );
+
+  router.put(
+    '/classification-params',
+    deps.requirePermission('admin:classification'),
+    validateBody(classificationParamsSchema),
+    asyncHandler(async (req, res) => {
+      const actor = req.auth?.user;
+      if (!actor) throw unauthorized();
+      const params = await service.updateClassificationParams(
+        req.body,
+        actor,
+        buildAuditContext(req),
+      );
+      res.json({ data: params });
+    }),
+  );
+
+  router.post(
+    '/classification-params/preview',
+    deps.requirePermission('admin:classification'),
+    validateBody(classificationPreviewSchema),
+    asyncHandler(async (req, res) => {
+      const { params, sample } = req.body as {
+        params: Parameters<CaseService['previewClassification']>[0];
+        sample: Parameters<CaseService['previewClassification']>[1];
+      };
+      res.json({ data: service.previewClassification(params, sample) });
+    }),
+  );
+
   router.get(
     '/assignable-users',
     deps.requirePermission('cases:assign'),

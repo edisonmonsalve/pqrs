@@ -444,6 +444,16 @@ class FakeCases implements CaseRepository {
     return 2;
   }
 
+  readonly settings = new Map<string, unknown>();
+
+  async getSettingJson(key: string): Promise<unknown | null> {
+    return this.settings.get(key) ?? null;
+  }
+
+  async setSettingJson(key: string, value: unknown): Promise<void> {
+    this.settings.set(key, value);
+  }
+
   async listHolidayKeys(): Promise<string[]> {
     return [];
   }
@@ -631,9 +641,14 @@ describe('CaseService', () => {
       service.transition(created.id, { toStatus: 'REABIERTA' }, auxiliar, {}),
     ).rejects.toMatchObject({ code: 'AUTH_FORBIDDEN' });
 
+    // Sin motivo, la reapertura se rechaza aunque tenga permiso.
+    await expect(
+      service.transition(created.id, { toStatus: 'REABIERTA' }, coordinator, {}),
+    ).rejects.toMatchObject({ status: 400, code: 'VALIDATION_ERROR' });
+
     const reopened = await service.transition(
       created.id,
-      { toStatus: 'REABIERTA' },
+      { toStatus: 'REABIERTA', note: 'El peticionario aportó información nueva' },
       coordinator,
       {},
     );
@@ -1052,6 +1067,64 @@ describe('CaseService', () => {
     expect(imported.radicado).toBeNull();
     expect(imported.deadlineAt).toBeNull();
     expect(repository.cases.get(imported.id)?.origin).toBe('MIGRATED');
+  });
+
+  it('updates classification params validated against catalogs and previews (RF-07)', async () => {
+    const { service, repository, audit } = makeService();
+    // Catálogo completo de la prueba (la siembra base solo trae ACU/PET).
+    repository.clients.set('22222222-2222-4222-8222-222222222222', {
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'Surtigas',
+      code: 'SUR',
+      radicadoFormat: '{prefix}-{year}-{seq:6}',
+      active: true,
+    });
+    for (const [id, code, name] of [
+      ['33333333-3333-4333-8333-333333333333', 'QUE', 'Queja'],
+      ['44444444-4444-4444-8444-444444444444', 'REC', 'Reclamo'],
+      ['55555555-5555-4555-8555-555555555555', 'SUG', 'Sugerencia'],
+      ['66666666-6666-4666-8666-666666666666', 'DEN', 'Denuncia'],
+    ] as const) {
+      repository.types.set(id, { id, code, name, description: null, active: true });
+    }
+    const { DEFAULT_CLASSIFICATION_PARAMS } = await import('@pqr/shared');
+    const custom = structuredClone(DEFAULT_CLASSIFICATION_PARAMS);
+    custom.clientMinScore = 5;
+    custom.types = custom.types.map((type) =>
+      type.code === 'QUE' ? { ...type, strong: [...type.strong, 'reiterado'] } : type,
+    );
+
+    const saved = await service.updateClassificationParams(custom, coordinator, {
+      requestId: 'params-1',
+    });
+
+    expect(saved.clientMinScore).toBe(5);
+    expect(repository.settings.get('classification_params')).toMatchObject({
+      clientMinScore: 5,
+    });
+    expect(audit.events.at(-1)?.action).toBe('CLASSIFICATION_PARAMS_UPDATED');
+    expect(audit.events.at(-1)?.before).toMatchObject({ clientMinScore: 4 });
+
+    const loaded = await service.getClassificationParams();
+    expect(loaded.clientMinScore).toBe(5);
+
+    const preview = service.previewClassification(custom, {
+      subject: 'Consulta reiterada',
+      bodyText: 'Escribo de nuevo, es reiterado lo de mi factura.',
+      fromEmail: 'formularios@acuacar.com',
+      hasPolicyForm: false,
+    });
+    expect(preview.pqrTypeCode).toBe('QUE');
+
+    // Código inexistente en el catálogo: se rechaza sin guardar.
+    const broken = structuredClone(custom);
+    broken.brands = [{ code: 'XXX', brand: 'inexistente', domains: ['inexistente.com'] }];
+    await expect(service.updateClassificationParams(broken, coordinator, {})).rejects.toMatchObject(
+      { status: 404 },
+    );
+    expect(repository.settings.get('classification_params')).toMatchObject({
+      clientMinScore: 5,
+    });
   });
 
   it('generates alerts once per threshold (deduplicated)', async () => {

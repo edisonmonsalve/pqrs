@@ -16,6 +16,7 @@ import { suggestClassification } from '../cases/case-classifier.js';
 import type {
   AttachmentStorage,
   AutoClassifierPort,
+  ClassificationParamsProvider,
   IngestActor,
   IngestRunResult,
   MailIngestRepository,
@@ -35,6 +36,8 @@ export interface MailIngestServiceDeps {
   maxMessagesPerRun: number;
   /** Clasificación automática tras crear el caso (RF-07); opcional en pruebas. */
   autoClassifier?: AutoClassifierPort;
+  /** Parámetros vigentes editables en la interfaz (ADR-019); defectos si falta. */
+  classificationParamsProvider?: ClassificationParamsProvider;
 }
 
 interface PreparedAttachment {
@@ -66,6 +69,7 @@ export class MailIngestService {
   private readonly clock: Clock;
   private readonly maxMessagesPerRun: number;
   private readonly autoClassifier: AutoClassifierPort | null;
+  private readonly classificationParamsProvider: ClassificationParamsProvider | null;
 
   constructor(deps: MailIngestServiceDeps) {
     this.source = deps.source;
@@ -75,6 +79,7 @@ export class MailIngestService {
     this.clock = deps.clock;
     this.maxMessagesPerRun = Math.max(1, Math.trunc(deps.maxMessagesPerRun));
     this.autoClassifier = deps.autoClassifier ?? null;
+    this.classificationParamsProvider = deps.classificationParamsProvider ?? null;
   }
 
   get isConfigured(): boolean {
@@ -326,14 +331,20 @@ export class MailIngestService {
       // pendiente para clasificación manual y sus archivos ya están guardados.
       if (this.autoClassifier) {
         try {
-          const suggestion = suggestClassification({
-            subject,
-            bodyText: message.text,
-            html: message.html,
-            fromEmail: message.fromEmail,
-            mailboxEmail: this.source.mailboxEmail,
-            mailFields: data.mailFields,
-          });
+          const classificationParams = this.classificationParamsProvider
+            ? await this.classificationParamsProvider()
+            : undefined;
+          const suggestion = suggestClassification(
+            {
+              subject,
+              bodyText: message.text,
+              html: message.html,
+              fromEmail: message.fromEmail,
+              mailboxEmail: this.source.mailboxEmail,
+              mailFields: data.mailFields,
+            },
+            classificationParams,
+          );
           if (suggestion.clientCode && suggestion.pqrTypeCode) {
             await this.autoClassifier.classifyAutomatically(
               caseId,

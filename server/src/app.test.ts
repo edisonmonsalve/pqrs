@@ -243,4 +243,11 @@ describe('HTTP app', () => {
     expect(invalidPeriod.status).toBe(400);
     expect(invalidPeriod.body.error.code).toBe('VALIDATION_ERROR');
   });
+
+  it('protects classification params administration', async () => {
+    const forbiddenResponse = await request(makeApp(auxiliar))
+      .get('/api/v1/cases/classification-params')
+      .set('Authorization', 'Bearer valid-token');
+    expect(forbiddenResponse.status).toBe(403);
+  });
 });

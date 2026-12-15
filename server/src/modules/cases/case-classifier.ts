@@ -1,14 +1,20 @@
-import type { StoredMailFields } from '@pqr/shared';
+import {
+  DEFAULT_CLASSIFICATION_PARAMS,
+  type ClassificationParams,
+  type StoredMailFields,
+} from '@pqr/shared';
 
 // Clasificación automática conservadora (RF-07): solo se sugiere cliente y/o
 // tipo de PQR cuando hay señales explícitas y sin ambigüedad; en cualquier
-// otro caso el campo queda nulo y el caso espera clasificación manual. Las
-// reglas se calibraron contra el corpus histórico local (411 correos):
+// otro caso el campo queda nulo y el caso espera clasificación manual. Los
+// parámetros (marcas, léxico, pesos y umbrales) son editables desde la
+// interfaz (ADR-019) y llegan por `params`; sin parámetros se usan los
+// valores por defecto calibrados contra el corpus histórico local:
 // - El formulario de Acuacar (tabla etiquetada, RF-03) y el dominio
 //   acuacar.com son señales fuertes de cliente; «surtigas» casi no aparece
 //   en el corpus, así que sus reglas quedan simétricas pero sin datos reales.
-// - «solicitud»/«información» se excluyen a propósito: son boilerplate del
-//   formulario y clasificarían todo como petición.
+// - «solicitud»/«información» quedan fuera del léxico por defecto: son
+//   boilerplate del formulario y clasificarían todo como petición.
 
 export interface ClassificationSuggestionInput {
   subject: string;
@@ -24,39 +30,6 @@ export interface ClassificationSuggestion {
   pqrTypeCode: string | null;
   signals: string[];
 }
-
-interface BrandRule {
-  code: string;
-  brand: string;
-  domains: string[];
-}
-
-const BRAND_RULES: BrandRule[] = [
-  { code: 'ACU', brand: 'acuacar', domains: ['acuacar.com'] },
-  { code: 'SUR', brand: 'surtigas', domains: ['surtigas.com', 'surtigas.co'] },
-];
-
-const TYPE_CODES = ['PET', 'QUE', 'REC', 'SUG', 'DEN'] as const;
-type TypeCode = (typeof TYPE_CODES)[number];
-
-// Palabras explícitas del proceso (alta precisión): nombrar el tipo casi
-// siempre lo es definitivamente.
-const STRONG_TYPE_WORDS: Record<TypeCode, string[]> = {
-  PET: ['peticion'],
-  QUE: ['queja', 'quejas', 'inconformidad'],
-  REC: ['reclamo', 'reclamar'],
-  SUG: ['sugerencia', 'sugiero'],
-  DEN: ['denuncia', 'denuncio', 'corrupcion', 'irregularidad', 'fraude'],
-};
-
-// Corroborantes: solo suman y nunca bastan por sí solos en el cuerpo.
-const MEDIUM_TYPE_WORDS: Record<TypeCode, string[]> = {
-  PET: ['solicito'],
-  QUE: ['mal servicio', 'mala atencion', 'pesimo servicio'],
-  REC: ['cobro', 'me cobraron', 'cobro indebido'],
-  SUG: ['recomiendo', 'propuesta'],
-  DEN: [],
-};
 
 function normalize(text: string): string {
   return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -87,6 +60,7 @@ function countOccurrences(haystack: string, needle: string): number {
 
 function suggestClient(
   input: ClassificationSuggestionInput,
+  params: ClassificationParams,
   subjectNorm: string,
   bodyNorm: string,
   signals: string[],
@@ -95,86 +69,98 @@ function suggestClient(
   const domain = input.fromEmail.split('@')[1]?.toLowerCase() ?? '';
   const mailbox = (input.mailboxEmail ?? '').toLowerCase();
 
-  for (const rule of BRAND_RULES) {
+  for (const rule of params.brands) {
     let score = 0;
+    const brand = normalize(rule.brand);
 
     if (
+      params.weights.domain > 0 &&
       rule.domains.some((candidate) => domain === candidate || domain.endsWith(`.${candidate}`))
     ) {
-      score += 4;
+      score += params.weights.domain;
       signals.push(`dominio-remitente:${domain}`);
     }
-    if (mailbox.includes(rule.brand)) {
-      score += 3;
-      signals.push(`buzon:${rule.brand}`);
+    if (params.weights.mailbox > 0 && mailbox.includes(brand)) {
+      score += params.weights.mailbox;
+      signals.push(`buzon:${brand}`);
     }
 
-    const subjectHits = countOccurrences(subjectNorm, rule.brand);
-    const bodyHits = countOccurrences(bodyNorm, rule.brand);
-    const brandScore = Math.min(4, subjectHits * 2 + bodyHits);
+    const subjectHits = countOccurrences(subjectNorm, brand);
+    const bodyHits = countOccurrences(bodyNorm, brand);
+    const brandScore = Math.min(params.weights.mentionCap, subjectHits * 2 + bodyHits);
     if (brandScore > 0) {
       score += brandScore;
-      signals.push(`marca:${rule.brand}x${subjectHits + bodyHits}`);
+      signals.push(`marca:${brand}x${subjectHits + bodyHits}`);
     }
 
-    scores.set(rule.code, score);
+    scores.set(rule.code, (scores.get(rule.code) ?? 0) + score);
   }
 
   // El formulario etiquetado detectado (RF-03) es el de Acuacar.
-  if (input.mailFields?.poliza) {
-    scores.set('ACU', (scores.get('ACU') ?? 0) + 4);
+  if (params.formSignalEnabled && params.weights.form > 0 && input.mailFields?.poliza) {
+    scores.set('ACU', (scores.get('ACU') ?? 0) + params.weights.form);
     signals.push('formulario:poliza');
   }
 
   const ranked = [...scores.entries()].sort((a, b) => b[1] - a[1]);
   const [top, second] = ranked;
-  if (!top || top[1] < 4) return null;
+  if (!top || top[1] < params.clientMinScore) return null;
   if (second && top[1] <= second[1]) return null;
   return top[0]!;
 }
 
-function suggestType(subjectNorm: string, bodyNorm: string, signals: string[]): string | null {
-  const scores = new Map<TypeCode, number>();
+function suggestType(
+  params: ClassificationParams,
+  subjectNorm: string,
+  bodyNorm: string,
+  signals: string[],
+): string | null {
+  const scores = new Map<string, number>();
 
-  for (const code of TYPE_CODES) {
+  for (const rule of params.types) {
     let score = 0;
-    for (const word of STRONG_TYPE_WORDS[code]) {
-      if (subjectNorm.includes(word)) {
+    for (const word of rule.strong) {
+      const normalizedWord = normalize(word);
+      if (!normalizedWord) continue;
+      if (subjectNorm.includes(normalizedWord)) {
         score += 3;
-        signals.push(`tipo:${code}(fuerte:${word} en asunto)`);
-      } else if (bodyNorm.includes(word)) {
+        signals.push(`tipo:${rule.code}(fuerte:${normalizedWord} en asunto)`);
+      } else if (bodyNorm.includes(normalizedWord)) {
         score += 3;
-        signals.push(`tipo:${code}(fuerte:${word} en cuerpo)`);
+        signals.push(`tipo:${rule.code}(fuerte:${normalizedWord} en cuerpo)`);
       }
     }
-    for (const word of MEDIUM_TYPE_WORDS[code]) {
-      if (subjectNorm.includes(word)) {
+    for (const word of rule.medium) {
+      const normalizedWord = normalize(word);
+      if (!normalizedWord) continue;
+      if (subjectNorm.includes(normalizedWord)) {
         score += 2;
-        signals.push(`tipo:${code}(media:${word} en asunto)`);
-      } else if (bodyNorm.includes(word)) {
+        signals.push(`tipo:${rule.code}(media:${normalizedWord} en asunto)`);
+      } else if (bodyNorm.includes(normalizedWord)) {
         score += 1;
-        signals.push(`tipo:${code}(media:${word} en cuerpo)`);
+        signals.push(`tipo:${rule.code}(media:${normalizedWord} en cuerpo)`);
       }
     }
-    scores.set(code, score);
+    scores.set(rule.code, (scores.get(rule.code) ?? 0) + score);
   }
 
   const ranked = [...scores.entries()].sort((a, b) => b[1] - a[1]);
   const [top, second] = ranked;
-  if (!top || top[1] < 3) return null;
+  if (!top || top[1] < params.typeMinScore) return null;
   if (second && top[1] <= second[1]) return null;
-  return top[0];
+  return top[0]!;
 }
 
 export function suggestClassification(
   input: ClassificationSuggestionInput,
+  params: ClassificationParams = DEFAULT_CLASSIFICATION_PARAMS,
 ): ClassificationSuggestion {
   const subjectNorm = normalize(input.subject);
   const bodyNorm = normalize(`${input.bodyText ?? ''}\n${input.html ? stripTags(input.html) : ''}`);
 
   const signals: string[] = [];
-  const clientCode = suggestClient(input, subjectNorm, bodyNorm, signals);
-  const pqrTypeCode = suggestType(subjectNorm, bodyNorm, signals);
+  const clientCode = suggestClient(input, params, subjectNorm, bodyNorm, signals);
+  const pqrTypeCode = suggestType(params, subjectNorm, bodyNorm, signals);
 
   return { clientCode, pqrTypeCode, signals };
 }

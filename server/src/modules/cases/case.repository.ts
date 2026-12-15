@@ -1017,6 +1017,24 @@ export class DrizzleCaseRepository implements CaseRepository {
     return typeof value === 'number' && Number.isFinite(value) ? value : null;
   }
 
+  async getSettingJson(key: string): Promise<unknown | null> {
+    const rows = await this.db
+      .select({ valueJson: settings.valueJson })
+      .from(settings)
+      .where(eq(settings.key, key))
+      .limit(1);
+    return rows[0]?.valueJson ?? null;
+  }
+
+  async setSettingJson(key: string, value: unknown, updatedById: string | null): Promise<void> {
+    await this.db
+      .insert(settings)
+      .values({ key, valueJson: value, updatedById })
+      .onDuplicateKeyUpdate({
+        set: { valueJson: value, updatedById },
+      });
+  }
+
   async listHolidayKeys(fromYear: number, toYear: number): Promise<string[]> {
     const rows = await this.db
       .select({ date: holidays.date })

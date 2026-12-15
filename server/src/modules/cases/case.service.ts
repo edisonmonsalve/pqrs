@@ -6,6 +6,8 @@ import {
   CASE_STATUS_LABELS,
   computeCaseRisk,
   isClosedStatus,
+  classificationParamsSchema,
+  DEFAULT_CLASSIFICATION_PARAMS,
   missingMailFieldKeys,
   renderResponseTemplateText,
   toDateKey,
@@ -20,6 +22,7 @@ import {
   type CaseResponseDto,
   type CaseRisk,
   type CaseStatus,
+  type ClassificationParams,
   type ClassifyCaseInput,
   type ClientDto,
   type CreateCaseInput,
@@ -36,7 +39,13 @@ import {
 } from '@pqr/shared';
 import type { Clock } from '../../infra/clock.js';
 import { isDuplicateEntryError } from '../../infra/db/errors.js';
-import { AppError, conflict, forbidden, notFound } from '../../infra/http/errors.js';
+import {
+  AppError,
+  conflict,
+  forbidden,
+  notFound,
+  validationError,
+} from '../../infra/http/errors.js';
 import type { Mailer } from '../../infra/mail/mailer.js';
 import type { AttachmentStorage } from '../mail-ingest/mail-ingest.types.js';
 import type { AuditContext, AuditWriter } from '../audit/audit.types.js';
@@ -260,14 +269,18 @@ export class CaseService {
           (a.receivedAt ?? a.sentAt ?? new Date(0)).getTime() -
           (b.receivedAt ?? b.sentAt ?? new Date(0)).getTime(),
       )[0];
-    const classificationSuggestion = suggestClassification({
-      subject: firstInboundEmail?.subject ?? record.subject,
-      bodyText: firstInboundEmail?.bodyText ?? null,
-      html: null,
-      fromEmail: firstInboundEmail?.fromEmail ?? record.senderEmail,
-      mailboxEmail: null,
-      mailFields: record.mailFields,
-    });
+    const classificationParams = await this.getClassificationParams();
+    const classificationSuggestion = suggestClassification(
+      {
+        subject: firstInboundEmail?.subject ?? record.subject,
+        bodyText: firstInboundEmail?.bodyText ?? null,
+        html: null,
+        fromEmail: firstInboundEmail?.fromEmail ?? record.senderEmail,
+        mailboxEmail: null,
+        mailFields: record.mailFields,
+      },
+      classificationParams,
+    );
 
     return {
       ...toCaseDto(record, this.riskFor(record, holidays)),
@@ -504,6 +517,10 @@ export class CaseService {
 
     if (input.toStatus === 'REABIERTA' && !actor.permissions.includes('cases:reopen')) {
       throw forbidden('No tienes permiso para reabrir casos');
+    }
+
+    if (input.toStatus === 'REABIERTA' && (!input.note || input.note.trim().length < 3)) {
+      throw validationError('Ingresa el motivo de la reapertura (mínimo 3 caracteres)');
     }
 
     if (input.toStatus === 'RESPONDIDA') {
@@ -876,6 +893,78 @@ export class CaseService {
       context,
     );
     return true;
+  }
+
+  /** Parámetros vigentes de clasificación automática (settings o defectos). */
+  async getClassificationParams(): Promise<ClassificationParams> {
+    const stored = await this.cases.getSettingJson('classification_params');
+    if (stored === null) return DEFAULT_CLASSIFICATION_PARAMS;
+    const parsed = classificationParamsSchema.safeParse(stored);
+    return parsed.success ? parsed.data : DEFAULT_CLASSIFICATION_PARAMS;
+  }
+
+  /** Guarda los parámetros validados y audita antes/después (ADR-019). */
+  async updateClassificationParams(
+    params: ClassificationParams,
+    actor: AuthUser,
+    context: AuditContext,
+  ): Promise<ClassificationParams> {
+    for (const brand of params.brands) {
+      const client = await this.cases.findClientByCode(brand.code);
+      if (!client) {
+        throw notFound(`Cliente no encontrado para el código ${brand.code}`);
+      }
+    }
+    for (const type of params.types) {
+      const pqrType = await this.cases.findPqrTypeByCode(type.code);
+      if (!pqrType) {
+        throw notFound(`Tipo de PQR no encontrado para el código ${type.code}`);
+      }
+    }
+
+    const before = await this.getClassificationParams();
+    await this.cases.setSettingJson('classification_params', params, actor.id);
+
+    await this.audit.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'CLASSIFICATION_PARAMS_UPDATED',
+      entityType: 'classification_params',
+      entityId: 'classification_params',
+      before,
+      after: params,
+      ...context,
+    });
+
+    return params;
+  }
+
+  /** Vista previa asistida: sugiere con unos parámetros sin guardarlos. */
+  previewClassification(
+    params: ClassificationParams,
+    sample: { subject: string; bodyText: string; fromEmail: string; hasPolicyForm: boolean },
+  ): { clientCode: string | null; pqrTypeCode: string | null; signals: string[] } {
+    return suggestClassification(
+      {
+        subject: sample.subject,
+        bodyText: sample.bodyText,
+        html: null,
+        fromEmail: sample.fromEmail,
+        mailboxEmail: null,
+        mailFields: sample.hasPolicyForm
+          ? {
+              poliza: 'preview',
+              documento: null,
+              nombre: null,
+              correo: null,
+              direccion: null,
+              telefono: null,
+              descripcion: null,
+            }
+          : null,
+      },
+      params,
+    );
   }
 
   private async classifyRecord(
