@@ -16,6 +16,7 @@
     "db:externalize-email-html": "tsx src/infra/db/externalize-email-html.ts",
     "db:optimize-email-assets": "tsx src/infra/db/optimize-email-assets.ts",
     "db:extract-mail-fields": "tsx src/infra/db/extract-mail-fields.ts",
+    "db:auto-classify-pending": "tsx src/infra/db/auto-classify-pending.ts",
     "db:seed": "tsx src/infra/db/seed.ts",
     "db:studio": "drizzle-kit studio"
   },
