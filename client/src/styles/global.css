@@ -2416,3 +2416,72 @@ h5.ant-typography,
 .case-card--overdue .case-card__progress-bar {
   background: linear-gradient(90deg, #b91c1c, #f87171) !important;
 }
+
+/* Accesibilidad y pulido profesional (ui-styling: foco, movimiento, scrollbars) */
+:focus-visible {
+  outline: 2px solid #2dd4bf !important;
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgba(45, 212, 191, 0.35);
+  color: #f0fdf9;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(45, 212, 191, 0.4) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(45, 212, 191, 0.35);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(45, 212, 191, 0.55);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.case-card:focus-within {
+  border-color: rgba(45, 212, 191, 0.55) !important;
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.4),
+    0 0 0 2px rgba(45, 212, 191, 0.22);
+}
+
+button,
+a,
+.ant-btn,
+.ant-select-selector,
+.ant-picker,
+.ant-segmented-item {
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

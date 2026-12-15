@@ -387,7 +387,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
       title="Detalle del caso"
       open={caseId !== null}
       onClose={onClose}
-      width={640}
+      width="min(640px, 100vw)"
       loading={detailQuery.isLoading}
       destroyOnHidden
       footer={

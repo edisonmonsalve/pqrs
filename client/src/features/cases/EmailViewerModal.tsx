@@ -255,7 +255,7 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
       open={email !== null}
       onCancel={onClose}
       footer={null}
-      width={880}
+      width="min(880px, calc(100vw - 32px))"
       destroyOnHidden
     >
       {email && caseId ? (
