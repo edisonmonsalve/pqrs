@@ -42,7 +42,7 @@ import { useAuth } from '../app/AuthProvider';
 import { CaseDetailDrawer } from '../features/cases/CaseDetailDrawer';
 import { CreateCaseModal } from '../features/cases/CreateCaseModal';
 import { BrandedEmpty } from '../components/BrandedEmpty';
-import { ClientBrand } from '../features/cases/ClientBrand';
+import { ClientBrand, ClientBrandIcon, clientBrandKeyFor } from '../features/cases/ClientBrand';
 import { casesApi } from '../shared/api/cases.api';
 import { deadlineCountdown, formatDateTime, formatRelativeTime } from '../shared/utils/format';
 
@@ -98,12 +98,16 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
   const countdown = deadlineCountdown(record.deadlineAt);
   const originLabel =
     record.origin === 'EMAIL' ? 'Correo' : record.origin === 'MANUAL' ? 'Manual' : 'Migrado';
+  const brandKey = clientBrandKeyFor(record.clientName);
 
   return (
     <article
       className={`case-card ${riskClass(record)}${record.isUnread ? ' case-card--unread' : ''}`}
     >
-      <span className="case-card__rail" aria-hidden="true" />
+      <span className={`case-card__rail case-card__rail--${brandKey}`} aria-hidden="true" />
+      <span className={`case-card__watermark case-card__watermark--${brandKey}`} aria-hidden="true">
+        <ClientBrandIcon brand={brandKey} size={88} />
+      </span>
       <div className="case-card__main">
         <div className="case-card__top">
           {record.isUnread ? (
