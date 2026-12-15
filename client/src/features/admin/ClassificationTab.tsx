@@ -47,6 +47,7 @@ interface ClassificationFormValues {
   weights: { domain: number; form: number; mailbox: number; mentionCap: number };
   formSignalEnabled: boolean;
   autoAssignEnabled: boolean;
+  autoCloseOnSend: boolean;
   brands: BrandFormValue[];
   types: TypeFormValue[];
 }
@@ -72,6 +73,7 @@ function toFormValues(params: ClassificationParams): ClassificationFormValues {
     weights: params.weights,
     formSignalEnabled: params.formSignalEnabled,
     autoAssignEnabled: params.autoAssignEnabled,
+    autoCloseOnSend: params.autoCloseOnSend,
     brands: params.brands.map((brand) => ({
       code: brand.code,
       brand: brand.brand,
@@ -92,6 +94,7 @@ function toParams(values: ClassificationFormValues): ClassificationParams {
     weights: values.weights,
     formSignalEnabled: values.formSignalEnabled,
     autoAssignEnabled: values.autoAssignEnabled,
+    autoCloseOnSend: values.autoCloseOnSend,
     brands: values.brands.map((brand) => ({
       code: brand.code.trim().toUpperCase(),
       brand: brand.brand.trim().toLowerCase(),
@@ -270,6 +273,14 @@ export function ClassificationTab() {
             name="autoAssignEnabled"
             valuePropName="checked"
             extra="Tras clasificar un caso sin responsable, lo asigna al usuario activo asignable con menos casos abiertos."
+          >
+            <Switch />
+          </Form.Item>
+          <Form.Item
+            label="Cierre automático al enviar la respuesta"
+            name="autoCloseOnSend"
+            valuePropName="checked"
+            extra="Al enviar con éxito, el caso pasa a Cerrada sin gesto manual (RF-22). Si el ciudadano responde, el caso se reabre solo."
           >
             <Switch />
           </Form.Item>
