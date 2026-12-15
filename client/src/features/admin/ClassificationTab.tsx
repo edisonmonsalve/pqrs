@@ -46,6 +46,7 @@ interface ClassificationFormValues {
   typeMinScore: number;
   weights: { domain: number; form: number; mailbox: number; mentionCap: number };
   formSignalEnabled: boolean;
+  autoAssignEnabled: boolean;
   brands: BrandFormValue[];
   types: TypeFormValue[];
 }
@@ -70,6 +71,7 @@ function toFormValues(params: ClassificationParams): ClassificationFormValues {
     typeMinScore: params.typeMinScore,
     weights: params.weights,
     formSignalEnabled: params.formSignalEnabled,
+    autoAssignEnabled: params.autoAssignEnabled,
     brands: params.brands.map((brand) => ({
       code: brand.code,
       brand: brand.brand,
@@ -89,6 +91,7 @@ function toParams(values: ClassificationFormValues): ClassificationParams {
     typeMinScore: values.typeMinScore,
     weights: values.weights,
     formSignalEnabled: values.formSignalEnabled,
+    autoAssignEnabled: values.autoAssignEnabled,
     brands: values.brands.map((brand) => ({
       code: brand.code.trim().toUpperCase(),
       brand: brand.brand.trim().toLowerCase(),
@@ -259,6 +262,14 @@ export function ClassificationTab() {
             label="Señal de formulario (póliza extraída suma a Acuacar)"
             name="formSignalEnabled"
             valuePropName="checked"
+          >
+            <Switch />
+          </Form.Item>
+          <Form.Item
+            label="Asignación automática por menor carga al clasificar"
+            name="autoAssignEnabled"
+            valuePropName="checked"
+            extra="Tras clasificar un caso sin responsable, lo asigna al usuario activo asignable con menos casos abiertos."
           >
             <Switch />
           </Form.Item>
