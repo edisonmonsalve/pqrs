@@ -9,6 +9,7 @@ import {
 import type { CaseAttachmentDto, CaseEmailDto } from '@pqr/shared';
 import {
   findEmailInlineAssetIds,
+  prepareEmailHtmlImages,
   replaceEmailInlineAssetUrls,
   splitEmailFooter,
 } from '@pqr/shared';
@@ -54,7 +55,7 @@ function initials(name: string): string {
  */
 const EMAIL_HTML_BASE_STYLE = `<style>
 html,body{margin:0;padding:18px 22px;background:#ffffff;color:#1f2937;font-family:Arial,Helvetica,'Segoe UI',sans-serif;font-size:15px;line-height:1.65}
-img{max-width:100%;height:auto}
+img{max-width:100%;height:auto;border-radius:4px}
 table{border-collapse:collapse;max-width:100%}
 td,th{padding:4px 8px;vertical-align:top}
 a{color:#0f766e}
@@ -135,12 +136,15 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
 
   const bodyHtml = htmlQuery.data?.data.html ?? null;
   const sanitizedHtml = useMemo(() => (bodyHtml ? DOMPurify.sanitize(bodyHtml) : ''), [bodyHtml]);
+  // Imágenes listas para verse: data-src diferido, protocolos y cid huérfanos
+  // (ADR-029), antes de resolver los blobs internos autenticados.
+  const preparedHtml = useMemo(() => prepareEmailHtmlImages(sanitizedHtml), [sanitizedHtml]);
   const emailId = email?.id ?? null;
   const assetIds = useMemo(() => {
-    if (!email || !sanitizedHtml) return [];
+    if (!email || !preparedHtml) return [];
     const allowed = new Set(email.attachments.map((attachment) => attachment.id.toLowerCase()));
-    return findEmailInlineAssetIds(sanitizedHtml).filter((id) => allowed.has(id));
-  }, [email, sanitizedHtml]);
+    return findEmailInlineAssetIds(preparedHtml).filter((id) => allowed.has(id));
+  }, [email, preparedHtml]);
   const assetKey = emailId && assetIds.length > 0 ? `${emailId}:${assetIds.join(',')}` : '';
   const [assetRender, setAssetRender] = useState<{
     key: string;
@@ -175,13 +179,13 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
           urls.set(attachmentId, url);
         }
         const html = replaceEmailInlineAssetUrls(
-          sanitizedHtml,
+          preparedHtml,
           (attachmentId) => urls.get(attachmentId) ?? null,
         );
         setAssetRender({ key: assetKey, html, failed: false });
       } catch {
         if (!cancelled) {
-          setAssetRender({ key: assetKey, html: sanitizedHtml, failed: true });
+          setAssetRender({ key: assetKey, html: preparedHtml, failed: true });
         }
       }
     };
@@ -191,13 +195,13 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
       cancelled = true;
       for (const url of objectUrls) URL.revokeObjectURL(url);
     };
-  }, [assetKey, assetIds, caseId, emailId, sanitizedHtml]);
+  }, [assetKey, assetIds, caseId, emailId, preparedHtml]);
 
   const textParts = useMemo(() => splitEmailFooter(email?.bodyText ?? ''), [email?.bodyText]);
 
   const assetsPending = Boolean(assetKey) && assetRender?.key !== assetKey;
   const assetsFailed = Boolean(assetKey) && assetRender?.key === assetKey && assetRender.failed;
-  const displayHtml = assetKey && assetRender?.key === assetKey ? assetRender.html : sanitizedHtml;
+  const displayHtml = assetKey && assetRender?.key === assetKey ? assetRender.html : preparedHtml;
 
   const handleDownloadError = (caught: unknown) => {
     message.error(caught instanceof ApiError ? caught.message : 'No se pudo descargar el archivo');
