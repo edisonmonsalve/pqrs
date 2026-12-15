@@ -178,7 +178,14 @@ credenciales de aplicación). En una consola de administrador/root:
 - **Versionado del esquema.** Cualquier cambio de índices/columnas se genera
   con `npm run db:generate`, se revisa el SQL y se aplica con
   `npm run db:migrate`; nunca editar tablas manualmente en entornos
-  compartidos.
+  compartidos. Para la externalización del HTML, `db:migrate` detecta si la
+  base tiene `email_messages.body_html`, aplica hasta `0002`, externaliza los
+  HTML a `data/uploads`, y solo entonces aplica `0003` (contract). Se probó en
+  una instancia temporal con una base legacy en `0001` y un correo con HTML:
+  `exit 0`, archivo UTF-8 creado, `body_html_path` asignado, columna eliminada
+  y 4 migraciones; la segunda ejecución fue idempotente y una base nueva quedó
+  con 23 tablas y 4 migraciones. `npm run db:externalize-email-html` sigue
+  disponible como ejecución manual idempotente.
 
 ## Criterios de verificación rápida
 

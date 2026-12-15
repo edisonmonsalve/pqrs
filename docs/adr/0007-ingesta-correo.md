@@ -24,7 +24,7 @@ RF-01 a RF-06 exigen leer los buzones de Acuacar y Surtigas, asociar respuestas 
 - Cada mensaje nuevo usa `<caseId>/<emailId>.eml` y `<caseId>/<emailId>.html`; así una respuesta adjunta al hilo no pisa el `.eml` original. Los adjuntos mantienen `<caseId>/<uuid><ext>`.
 - La idempotencia consulta `message_id_hash` o `fingerprint`; si dos lectores compiten y la restricción única rechaza la transacción (`ER_DUP_ENTRY`), se trata como duplicado. Los archivos escritos antes de la transacción se eliminan si esta falla.
 - `GET /cases/:id` expone `hasHtml` y el visor obtiene el HTML bajo demanda con `GET /cases/:id/emails/:emailId/html`, lo sanea con DOMPurify y lo muestra en un iframe `sandbox`.
-- Migración expand/contract: `0002_left_boomer.sql` agrega `body_html_path`; `npm run db:externalize-email-html` movió los 382 HTML históricos (18 correos no tenían HTML) a archivos; `0003_free_baron_strucker.sql` elimina `body_html`. `email_messages` pasó de ~247,5 MB a ~3,5 MB y el respaldo lógico de ~172 MB a ~0,62 MB.
+- Migración expand/contract: `0002_left_boomer.sql` agrega `body_html_path`; `npm run db:externalize-email-html` movió los 382 HTML históricos (18 correos no tenían HTML) a archivos; `0003_free_baron_strucker.sql` elimina `body_html`. `email_messages` pasó de ~247,5 MB a ~3,8 MB y el respaldo lógico de ~172 MB a ~0,62 MB. `npm run db:migrate` detecta bases existentes con `body_html`, aplica primero la migración expand, externaliza los HTML y solo entonces ejecuta la contract, por lo que es seguro tanto en bases nuevas como en instalaciones previas.
 
 ## Consecuencias
 
