@@ -247,6 +247,24 @@ export const cases = mysqlTable(
   ],
 );
 
+// Lectura por usuario de un caso (nuevo/no leído en la bandeja, ADR-032):
+// se registra al abrir el detalle; la ausencia de fila = no leído para ese usuario.
+export const caseReads = mysqlTable(
+  'case_reads',
+  {
+    caseId: char('case_id', { length: 36 })
+      .notNull()
+      .references(() => cases.id, { onDelete: 'cascade' }),
+    userId: char('user_id', { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    readAt: datetime('read_at', { fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`),
+  },
+  (table) => [primaryKey({ columns: [table.caseId, table.userId], name: 'case_reads_pk' })],
+);
+
 export const caseAssignments = mysqlTable(
   'case_assignments',
   {

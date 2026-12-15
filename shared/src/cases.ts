@@ -128,6 +128,10 @@ export const listCasesQuerySchema = z
     risk: z.enum(CASE_RISKS).optional(),
     origin: z.enum(['EMAIL', 'MANUAL', 'MIGRATED']).optional(),
     sort: z.enum(['deadline', 'recent', 'oldest']).optional(),
+    unread: z
+      .union([z.literal('true'), z.literal('false')])
+      .transform((value) => value === 'true')
+      .optional(),
     // Rango de recepción (fechas AAAA-MM-DD inclusivas).
     from: z
       .string()
@@ -259,6 +263,8 @@ export interface CaseDto {
   closedAt: string | null;
   reopenedAt: string | null;
   risk: CaseRisk | null;
+  /** No leído por el usuario en sesión (solo cuando hay contexto de usuario). */
+  isUnread?: boolean;
   version: number;
   createdAt: string;
   updatedAt: string;

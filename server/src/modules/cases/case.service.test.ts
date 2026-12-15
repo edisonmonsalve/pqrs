@@ -132,6 +132,9 @@ class FakeCases implements CaseRepository {
       items = items.filter((c) => c.receivedAt >= from);
     }
     if (params.unassigned) items = items.filter((c) => c.assigneeId === null);
+    if (params.unreadOnly && params.unreadByUserId) {
+      items = items.filter((c) => !this.reads.has(`${params.unreadByUserId}|${c.id}`));
+    }
     if (params.sort === 'deadline') {
       items.sort((a, b) =>
         a.deadlineAt === null && b.deadlineAt === null
@@ -345,6 +348,16 @@ class FakeCases implements CaseRepository {
     record.version += 1;
     this.pushEvent(record.id, 'CLASSIFIED', data.actorUserId, data.at);
     return record;
+  }
+
+  readonly reads = new Set<string>();
+
+  async listReadCaseIds(userId: string, caseIds: string[]): Promise<string[]> {
+    return caseIds.filter((caseId) => this.reads.has(`${userId}|${caseId}`));
+  }
+
+  async markCaseRead(userId: string, caseId: string): Promise<void> {
+    this.reads.add(`${userId}|${caseId}`);
   }
 
   async findByRadicado(radicado: string): Promise<{ id: string } | null> {
@@ -1214,6 +1227,30 @@ describe('CaseService', () => {
     expect(classified.status).toBe('ASIGNADA');
     const assignEvent = audit.events.find((event) => event.action === 'CASE_ASSIGNED');
     expect(assignEvent?.after).toMatchObject({ assignmentOrigin: 'AUTO' });
+  });
+
+  it('tracks per-user unread state: detail marks read, list reflects it (ADR-032)', async () => {
+    const { service } = makeService();
+    const created = await createSampleCase(service);
+
+    const before = await service.list({ page: 1, pageSize: 20 }, ACTOR_ID);
+    expect(before.items[0]?.isUnread).toBe(true);
+
+    const unreadOnly = await service.list({ page: 1, pageSize: 20, unread: true }, ACTOR_ID);
+    expect(unreadOnly.items.map((item) => item.id)).toContain(created.id);
+
+    const detail = await service.detail(created.id, ACTOR_ID);
+    expect(detail.isUnread).toBe(false);
+
+    const after = await service.list({ page: 1, pageSize: 20 }, ACTOR_ID);
+    expect(after.items[0]?.isUnread).toBe(false);
+
+    const unreadAfterRead = await service.list({ page: 1, pageSize: 20, unread: true }, ACTOR_ID);
+    expect(unreadAfterRead.items.map((item) => item.id)).not.toContain(created.id);
+
+    // Otro usuario sigue viéndolo como no leído.
+    const otherViewer = await service.list({ page: 1, pageSize: 20 }, ASSIGNEE_ID);
+    expect(otherViewer.items[0]?.isUnread).toBe(true);
   });
 
   it('exposes a classification suggestion in the case detail', async () => {

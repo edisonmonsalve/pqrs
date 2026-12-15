@@ -141,6 +141,8 @@ export interface ListCasesParams {
   from?: string;
   to?: string;
   unassigned?: boolean;
+  unreadOnly?: boolean;
+  unreadByUserId?: string;
 }
 
 export interface CaseResponseRecord {
@@ -368,5 +370,7 @@ export interface CaseRepository {
     pqrTypeId: string | null,
   ): Promise<ResponseTemplateRecord[]>;
   findByRadicado(radicado: string): Promise<{ id: string } | null>;
+  listReadCaseIds(userId: string, caseIds: string[]): Promise<string[]>;
+  markCaseRead(userId: string, caseId: string, at: Date): Promise<void>;
   createMigratedCase(data: CreateMigratedCaseData): Promise<CaseRecord>;
 }

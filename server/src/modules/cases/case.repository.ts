@@ -22,6 +22,7 @@ import {
   attachments,
   caseAssignments,
   caseEvents,
+  caseReads,
   caseNotes,
   caseResponses,
   cases,
@@ -178,6 +179,11 @@ export class DrizzleCaseRepository implements CaseRepository {
     if (params.unassigned) {
       filters.push(isNull(cases.assigneeId), inArray(cases.status, [...OPEN_STATUSES]));
     }
+    if (params.unreadOnly && params.unreadByUserId) {
+      filters.push(
+        sql`not exists (select 1 from ${caseReads} where ${caseReads.caseId} = ${cases.id} and ${caseReads.userId} = ${params.unreadByUserId})`,
+      );
+    }
     if (params.risk === 'OVERDUE') {
       filters.push(inArray(cases.status, [...OPEN_STATUSES]), lt(cases.deadlineAt, sql`now()`));
     } else if (params.risk === 'GOAL_BREACHED') {
@@ -288,6 +294,22 @@ export class DrizzleCaseRepository implements CaseRepository {
       throw new Error('No se pudo recuperar el caso recién creado');
     }
     return created;
+  }
+
+  async listReadCaseIds(userId: string, caseIds: string[]): Promise<string[]> {
+    if (caseIds.length === 0) return [];
+    const rows = await this.db
+      .select({ caseId: caseReads.caseId })
+      .from(caseReads)
+      .where(and(eq(caseReads.userId, userId), inArray(caseReads.caseId, caseIds)));
+    return rows.map((row) => row.caseId);
+  }
+
+  async markCaseRead(userId: string, caseId: string, at: Date): Promise<void> {
+    await this.db
+      .insert(caseReads)
+      .values({ caseId, userId, readAt: at })
+      .onDuplicateKeyUpdate({ set: { readAt: at } });
   }
 
   async findByRadicado(radicado: string): Promise<{ id: string } | null> {

@@ -158,7 +158,7 @@ export function createCaseRouter(deps: CaseRouterDeps): Router {
     deps.requirePermission('cases:read'),
     asyncHandler(async (req, res) => {
       const query = listCasesQuerySchema.parse(req.query);
-      const result = await service.list(query);
+      const result = await service.list(query, req.auth?.user.id);
       const totalPages = Math.max(1, Math.ceil(result.total / query.pageSize));
 
       res.json({
@@ -190,7 +190,7 @@ export function createCaseRouter(deps: CaseRouterDeps): Router {
     deps.requirePermission('cases:read'),
     asyncHandler(async (req, res) => {
       const id = idSchema.parse(req.params.id);
-      res.json({ data: await service.detail(id) });
+      res.json({ data: await service.detail(id, req.auth?.user.id) });
     }),
   );
 

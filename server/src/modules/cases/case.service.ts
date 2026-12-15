@@ -115,9 +115,10 @@ function toResponseDto(response: CaseResponseRecord): CaseResponseDto {
   };
 }
 
-function toCaseDto(record: CaseRecord, risk: CaseRisk | null = null): CaseDto {
+function toCaseDto(record: CaseRecord, risk: CaseRisk | null = null, isUnread?: boolean): CaseDto {
   return {
     id: record.id,
+    ...(isUnread === undefined ? {} : { isUnread }),
     radicado: record.radicado,
     clientId: record.clientId,
     clientName: record.clientName,
@@ -232,7 +233,10 @@ export class CaseService {
     };
   }
 
-  async list(query: ListCasesQuery): Promise<{ items: CaseDto[]; total: number }> {
+  async list(
+    query: ListCasesQuery,
+    viewerUserId?: string,
+  ): Promise<{ items: CaseDto[]; total: number }> {
     const result = await this.cases.list({
       page: query.page,
       pageSize: query.pageSize,
@@ -248,14 +252,47 @@ export class CaseService {
       ...(query.from ? { from: query.from } : {}),
       ...(query.to ? { to: query.to } : {}),
       ...(query.unassigned ? { unassigned: true } : {}),
+      ...(query.unread && viewerUserId ? { unreadOnly: true, unreadByUserId: viewerUserId } : {}),
     });
-    return { items: await this.withRisks(result.items), total: result.total };
+
+    if (!viewerUserId) {
+      return { items: await this.withRisks(result.items), total: result.total };
+    }
+
+    const readIds = new Set(
+      await this.cases.listReadCaseIds(
+        viewerUserId,
+        result.items.map((item) => item.id),
+      ),
+    );
+    const holidays = await this.holidaysForYears(
+      result.items.flatMap((record) => [
+        record.receivedAt.getUTCFullYear(),
+        (record.internalGoalAt ?? record.receivedAt).getUTCFullYear(),
+        (record.deadlineAt ?? record.receivedAt).getUTCFullYear(),
+      ]),
+    );
+    return {
+      items: result.items.map((record) =>
+        toCaseDto(record, this.riskFor(record, holidays), !readIds.has(record.id)),
+      ),
+      total: result.total,
+    };
   }
 
-  async detail(id: string): Promise<CaseDetailDto> {
+  async detail(id: string, viewerUserId?: string): Promise<CaseDetailDto> {
     const record = await this.cases.findById(id);
     if (!record) {
       throw notFound('Caso no encontrado');
+    }
+
+    // Abrir el detalle marca el caso como leído para este usuario (ADR-032).
+    if (viewerUserId) {
+      try {
+        await this.cases.markCaseRead(viewerUserId, record.id, this.clock.now());
+      } catch {
+        // La lectura no debe impedir ver el caso.
+      }
     }
 
     const [events, notes, assignments, responses, emails] = await Promise.all([
@@ -292,7 +329,7 @@ export class CaseService {
     );
 
     return {
-      ...toCaseDto(record, this.riskFor(record, holidays)),
+      ...toCaseDto(record, this.riskFor(record, holidays), viewerUserId ? false : undefined),
       classificationSuggestion,
       mailFields: record.mailFields
         ? { ...record.mailFields, missingFields: missingMailFieldKeys(record.mailFields) }
