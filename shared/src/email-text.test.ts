@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { prepareEmailHtmlImages, splitEmailFooter } from './email-text.js';
+import {
+  prepareEmailHtmlImages,
+  splitEmailFooter,
+  startsWithEmailFooterMarker,
+} from './email-text.js';
 
 const VEOLIA_FOOTER = `--------------------------------------------------------------------------------------------
 
@@ -35,6 +39,17 @@ describe('prepareEmailHtmlImages', () => {
   it('marks unresolved cid images with visible alt text instead of a broken icon', () => {
     const prepared = prepareEmailHtmlImages('<img src="cid:img123@host">');
     expect(prepared).toContain('alt="Imagen no disponible en el correo"');
+  });
+});
+
+describe('startsWithEmailFooterMarker', () => {
+  it('recognizes corporate footer openings in ES/EN/FR', () => {
+    expect(startsWithEmailFooterMarker('Antes de imprimir este mensaje…')).toBe(true);
+    expect(startsWithEmailFooterMarker('Please consider the environment before printing')).toBe(
+      true,
+    );
+    expect(startsWithEmailFooterMarker('AVISO DE CONFIDENCIALIDAD — Veolia')).toBe(true);
+    expect(startsWithEmailFooterMarker('Hola María, le confirmamos…')).toBe(false);
   });
 });
 

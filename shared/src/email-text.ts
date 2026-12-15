@@ -39,6 +39,13 @@ function isFooterStart(line: string): boolean {
   );
 }
 
+/** ¿El texto (inicio de un bloque) abre el pie corporativo del remitente? */
+export function startsWithEmailFooterMarker(text: string): boolean {
+  const normalized = normalizeLine(text.slice(0, 80));
+  if (/^-{5,}$/.test(normalized)) return true;
+  return FOOTER_MARKERS.some((marker) => normalized.startsWith(marker));
+}
+
 export interface SplitEmailFooterResult {
   body: string;
   footer: string | null;
