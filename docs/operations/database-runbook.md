@@ -7,17 +7,17 @@ objetivo del proyecto es `mariadb:11.4` LTS.
 
 ## Topología local
 
-| Elemento           | Valor                                                              |
-| ------------------ | ------------------------------------------------------------------ |
-| Servidor           | `mariadbd.exe` (puerto `3306`, escucha solo en `127.0.0.1`)        |
-| Datadir            | `data\mariadb\`                                                    |
-| Base / usuario app | `pqr` / `pqr` (contraseña en `.env`, no en este documento)         |
-| Cliente visual     | HeidiSQL (`127.0.0.1:3306`, usuario `pqr`, base `pqr`)             |
-| Log de errores     | `data\mariadb.err.log`                                             |
-| Slow query log     | `data\mariadb-slow.log` (umbral `0.5 s`)                           |
-| Respaldos          | `data\backups\pqr_AAAAMMDD_HHMMSS.sql.gz`                          |
-| Archivos de correo | `data\uploads\` (`.eml`, HTML y blobs de adjuntos; fuera del dump) |
-| Salud de la API    | `GET /health/live`, `GET /health/ready` (comprueba `SELECT 1`)     |
+| Elemento           | Valor                                                                                                                                                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Servidor           | Servicio de Windows **`MariaDB-PQR`** (automático; puerto `3306`, solo `127.0.0.1`). Antes de 2026-12-15 corría como proceso suelto con `scripts\start-mariadb.ps1` (fallback vigente si el servicio no está registrado) |
+| Datadir            | `data\mariadb\`                                                                                                                                                                                                          |
+| Base / usuario app | `pqr` / `pqr` (contraseña en `.env`, no en este documento)                                                                                                                                                               |
+| Cliente visual     | HeidiSQL (`127.0.0.1:3306`, usuario `pqr`, base `pqr`)                                                                                                                                                                   |
+| Log de errores     | `data\mariadb.err.log`                                                                                                                                                                                                   |
+| Slow query log     | `data\mariadb-slow.log` (umbral `0.5 s`)                                                                                                                                                                                 |
+| Respaldos          | `data\backups\pqr_AAAAMMDD_HHMMSS.sql.gz`                                                                                                                                                                                |
+| Archivos de correo | `data\uploads\` (`.eml`, HTML y blobs de adjuntos; fuera del dump)                                                                                                                                                       |
+| Salud de la API    | `GET /health/live`, `GET /health/ready` (comprueba `SELECT 1`)                                                                                                                                                           |
 
 La configuración activa del servidor local está en `data\mariadb\my.ini`
 (fuera de Git). El contenedor equivalente está en `docker-compose.yml`.
@@ -38,16 +38,26 @@ La configuración activa del servidor local está en `data\mariadb\my.ini`
 | HTML e imágenes duplicadas en archivos       | Tras externalizar, los 382 HTML pesaban ~235,3 MiB porque 245 correos embebían 2.778 imágenes `data:image` (~226 MiB base64) que repetían adjuntos del mismo correo (169,5 MB binarios). Los 2.094 adjuntos ocupaban 281,9 MiB en archivos por correo, con 723 hashes únicos (265 MiB).                | `npm run db:optimize-email-assets`: 245 HTML reescritos (2.778 imágenes → URLs internas de adjunto, 0 sin coincidencia), HTML 235,3 → 9,4 MiB; 2.094 adjuntos normalizados a 723 blobs por SHA-256 (265 MiB, 16,8 MiB deduplicados). `data/uploads` pasó de 2.876 a 1.505 archivos (675,2 MiB = 400 `.eml` + 382 HTML + 723 blobs), con 0 faltantes, 0 huérfanos y 0 hashes incorrectos. La segunda ejecución hizo 0 cambios. Ver ADR-009.                                                                                                           |
 | Tablas y relaciones                          | 23 tablas InnoDB; `mariadb-check` sobre tablas núcleo: `OK`; sin adjuntos, correos ni eventos huérfanos.                                                                                                                                                                                               | Sin cambios. Se ejecutó `ANALYZE TABLE` sobre las tablas con datos tras la migración.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Versión local                                | MariaDB `13.1.2` (línea Innovation, no LTS) frente a `11.4` LTS definida en ADR-002 y Compose.                                                                                                                                                                                                         | Se documenta como brecha de paridad; no se degrada la instancia local con datos existentes. Planificar migración/restauración a 11.4 LTS antes de producción.                                                                                                                                                                                                                                                                                                                                                                                        |
+| Servicio de Windows                          | Al registrar `MariaDB-PQR`, `mariadbd` ignoró el `--defaults-file` y arrancó con el datadir de la instalación MSI (`C:\Program Files\MariaDB 13.1\data`): escuchaba en todas las interfaces y el usuario `pqr` era rechazado.                                                                          | Re-registrado con `--datadir`/`--port`/`--bind-address`/`--log-error` explícitos en la línea de comando del servicio (script idempotente). Verificado: login `pqr` OK, 419 casos, escucha solo `127.0.0.1:3306`, `/health/ready` OK. El `stop-mariadb.ps1` manual **no** debe usarse con el servicio activo.                                                                                                                                                                                                                                         |
 
 ## Operación
 
 ```powershell
-# Arrancar / detener la instancia local (proceso desacoplado de la sesión)
-powershell -ExecutionPolicy Bypass -File .\scripts\start-mariadb.ps1
-powershell -ExecutionPolicy Bypass -File .\scripts\stop-mariadb.ps1
+# Base de datos como servicio de Windows (arranca con el equipo; verificado 2026-12-15)
+Get-Service MariaDB-PQR                        # estado
+Restart-Service MariaDB-PQR                    # reiniciar (consola de administrador)
+Stop-Service MariaDB-PQR                       # detener (consola de administrador)
 
-# Arranque automático con Windows (consola de administrador, tras detener la instancia)
+# Registrar/actualizar el servicio (una sola vez, consola de administrador; idempotente).
+# OJO: como servicio, mariadbd ignoró el --defaults-file y usó el datadir de la
+# instalación MSI (login denegado): por eso el script pasa --datadir/--port/
+# --bind-address/--log-error explícitos en la línea de comando, además del my.ini.
 powershell -ExecutionPolicy Bypass -File .\scripts\register-mariadb-service.ps1
+
+# Fallback manual si el servicio no está registrado (proceso desacoplado de la sesión;
+# si el puerto ya escucha, start-mariadb.ps1 no hace nada)
+powershell -ExecutionPolicy Bypass -File .\scripts\start-mariadb.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\stop-mariadb.ps1   # solo instancia manual: mata el proceso; NO usar con el servicio activo
 
 # Respaldo comprimido solo de base (conserva 7 por defecto; -Keep N para cambiar retención)
 powershell -ExecutionPolicy Bypass -File .\scripts\backup-mariadb.ps1
