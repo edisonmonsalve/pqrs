@@ -25,8 +25,9 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { useAuth } from '../app/AuthProvider';
 import { CaseDetailDrawer } from '../features/cases/CaseDetailDrawer';
 import { CreateCaseModal } from '../features/cases/CreateCaseModal';
+import { ClientBrand } from '../features/cases/ClientBrand';
 import { casesApi } from '../shared/api/cases.api';
-import { formatDateTime } from '../shared/utils/format';
+import { deadlineCountdown, formatDateTime, formatRelativeTime } from '../shared/utils/format';
 
 const STATUS_COLORS: Record<CaseStatus, string> = {
   RADICADA: 'blue',
@@ -77,13 +78,22 @@ interface CaseCardProps {
 
 function CaseCard({ record, onOpen }: CaseCardProps) {
   const progress = deadlineProgress(record);
+  const countdown = deadlineCountdown(record.deadlineAt);
+  const originLabel =
+    record.origin === 'EMAIL' ? 'Correo' : record.origin === 'MANUAL' ? 'Manual' : 'Migrado';
 
   return (
-    <article className={`case-card ${riskClass(record)}`}>
+    <article
+      className={`case-card ${riskClass(record)}${record.isUnread ? ' case-card--unread' : ''}`}
+    >
       <span className="case-card__rail" aria-hidden="true" />
       <div className="case-card__main">
         <div className="case-card__top">
+          {record.isUnread ? (
+            <span className="case-card__unread-dot" role="img" aria-label="No leído" />
+          ) : null}
           <span className="case-card__radicado">{record.radicado ?? 'Sin radicar'}</span>
+          {record.isUnread ? <Tag color="cyan">Nuevo</Tag> : null}
           {record.classificationStatus === 'PENDING' ? (
             <Tag color="warning">Por clasificar</Tag>
           ) : null}
@@ -101,23 +111,33 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
           {record.subject}
         </Button>
         <div className="case-card__sender">
-          {record.senderName ? `${record.senderName} · ` : ''}
-          {record.senderEmail}
+          {record.senderName ? (
+            <span className="case-card__sender-name">{record.senderName}</span>
+          ) : null}{' '}
+          <span>{record.senderEmail}</span>
+          <span className="case-card__received"> · {formatRelativeTime(record.receivedAt)}</span>
         </div>
         <div className="case-card__chips">
-          <span className="case-card__chip">{record.clientName ?? 'Sin cliente'}</span>
+          <span className="case-card__chip">
+            <ClientBrand clientName={record.clientName} showLabel />
+          </span>
           <span className="case-card__chip">{record.pqrTypeName ?? 'Sin tipo'}</span>
-          <span className="case-card__chip">Recibido: {formatDateTime(record.receivedAt)}</span>
+          <span className="case-card__chip">{originLabel}</span>
         </div>
       </div>
 
       <div className="case-card__side">
         {record.deadlineAt ? (
           <>
-            <div className="case-card__meta">
-              <ClockCircleOutlined style={{ marginRight: 6 }} />
-              Vence {formatDateTime(record.deadlineAt)}
-            </div>
+            {countdown ? (
+              <div
+                className={`case-card__countdown${countdown.overdue ? ' case-card__countdown--overdue' : ''}`}
+              >
+                <ClockCircleOutlined style={{ marginRight: 6 }} />
+                {countdown.text}
+              </div>
+            ) : null}
+            <div className="case-card__meta">Vence {formatDateTime(record.deadlineAt)}</div>
             {progress !== null ? (
               <>
                 <div
@@ -235,6 +255,7 @@ export function CasesPage() {
   const [origin, setOrigin] = useState<CaseOrigin | undefined>(validInitialOrigin);
   const [pendingOnly, setPendingOnly] = useState(param('classificationStatus') === 'PENDING');
   const [unassignedOnly, setUnassignedOnly] = useState(param('unassigned') === 'true');
+  const [unreadOnly, setUnreadOnly] = useState(param('unread') === 'true');
   const [fromDate, setFromDate] = useState<string | undefined>(param('from'));
   const [toDate, setToDate] = useState<string | undefined>(param('to'));
   const [sort, setSort] = useState<CaseListSort>(validInitialSort);
@@ -251,6 +272,7 @@ export function CasesPage() {
     if (origin) next.set('origin', origin);
     if (pendingOnly) next.set('classificationStatus', 'PENDING');
     if (unassignedOnly) next.set('unassigned', 'true');
+    if (unreadOnly) next.set('unread', 'true');
     if (fromDate) next.set('from', fromDate);
     if (toDate) next.set('to', toDate);
     if (sort !== 'recent') next.set('sort', sort);
@@ -265,6 +287,7 @@ export function CasesPage() {
     origin,
     pendingOnly,
     unassignedOnly,
+    unreadOnly,
     fromDate,
     toDate,
     sort,
@@ -309,6 +332,7 @@ export function CasesPage() {
       origin,
       pendingOnly,
       unassignedOnly,
+      unreadOnly,
       fromDate,
       toDate,
       sort,
@@ -327,6 +351,7 @@ export function CasesPage() {
         ...(origin ? { origin } : {}),
         ...(pendingOnly ? { classificationStatus: 'PENDING' as const } : {}),
         ...(unassignedOnly ? { unassigned: true } : {}),
+        ...(unreadOnly ? { unread: true } : {}),
         ...(fromDate ? { from: fromDate } : {}),
         ...(toDate ? { to: toDate } : {}),
       }),
@@ -377,6 +402,7 @@ export function CasesPage() {
     setOrigin(undefined);
     setPendingOnly(false);
     setUnassignedOnly(false);
+    setUnreadOnly(false);
     setFromDate(undefined);
     setToDate(undefined);
     setPage(1);
@@ -392,6 +418,7 @@ export function CasesPage() {
     origin ||
     pendingOnly ||
     unassignedOnly ||
+    unreadOnly ||
     fromDate ||
     toDate,
   );
@@ -635,6 +662,18 @@ export function CasesPage() {
             }}
             options={[{ value: 'UNASSIGNED', label: 'Sin asignar' }]}
           />
+          <Select
+            placeholder="Lectura"
+            aria-label="Filtrar por no leídos"
+            style={{ width: 150 }}
+            value={unreadOnly ? 'UNREAD' : undefined}
+            onChange={(value) => {
+              setUnreadOnly(value === 'UNREAD');
+              setPage(1);
+            }}
+            options={[{ value: 'UNREAD', label: 'No leídos' }]}
+            allowClear
+          />
           <Select<CaseListSort>
             aria-label="Ordenar casos"
             style={{ width: 170 }}
@@ -765,6 +804,17 @@ export function CasesPage() {
               }}
             >
               Sin asignar
+            </Tag>
+          ) : null}
+          {unreadOnly ? (
+            <Tag
+              closable
+              onClose={() => {
+                setUnreadOnly(false);
+                setPage(1);
+              }}
+            >
+              No leídos
             </Tag>
           ) : null}
           <Button type="link" size="small" onClick={clearFilters}>

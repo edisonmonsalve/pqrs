@@ -1990,6 +1990,58 @@ h5.ant-typography,
   border-color: rgba(94, 234, 212, 0.35);
 }
 
+/* Tarjetas de la bandeja: no leído, cuenta regresiva y marca por cliente (ADR-032) */
+.case-card--unread {
+  border-color: rgba(45, 212, 191, 0.45) !important;
+}
+
+.case-card__unread-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #2dd4bf;
+  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.25);
+  flex: 0 0 auto;
+}
+
+.case-card__sender-name {
+  color: #f0fdf9;
+  font-weight: 600;
+}
+
+.case-card__received {
+  color: #8fb3ad;
+}
+
+.case-card__countdown {
+  font-family: 'Archivo', 'Inter', sans-serif;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #5eead4;
+}
+
+.case-card__countdown--overdue {
+  color: #f87171;
+}
+
+.client-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.client-brand__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  color: #ffffff;
+  flex: 0 0 auto;
+}
+
 .email-attachment-row__name {
   flex: 1;
   min-width: 0;

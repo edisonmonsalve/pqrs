@@ -40,6 +40,7 @@ export interface ListCasesParams {
   from?: string;
   to?: string;
   unassigned?: boolean;
+  unread?: boolean;
 }
 
 export const casesApi = {
@@ -63,6 +64,7 @@ export const casesApi = {
     if (params.from) searchParams.set('from', params.from);
     if (params.to) searchParams.set('to', params.to);
     if (params.unassigned) searchParams.set('unassigned', 'true');
+    if (params.unread) searchParams.set('unread', 'true');
 
     return apiRequest<PaginatedResponse<CaseDto>>(`/cases?${searchParams.toString()}`);
   },
