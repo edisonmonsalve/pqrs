@@ -6,6 +6,7 @@ import { unauthorized } from './infra/http/errors.js';
 import type { AuthService } from './modules/auth/auth.service.js';
 import type { CaseService } from './modules/cases/case.service.js';
 import type { MailIngestService } from './modules/mail-ingest/mail-ingest.service.js';
+import type { ReportService } from './modules/reports/report.service.js';
 import type { TemplateService } from './modules/templates/template.service.js';
 import type { TermService } from './modules/terms/term.service.js';
 import type { UserService } from './modules/users/user.service.js';
@@ -31,6 +32,7 @@ function makeApp(
   principal: AuthUser | null = admin,
   termService: Partial<TermService> = {},
   templateService: Partial<TemplateService> = {},
+  reportService: Partial<ReportService> = {},
 ) {
   const authService = {
     authenticate: async () => {
@@ -47,6 +49,7 @@ function makeApp(
     caseService: {} as CaseService,
     termService: termService as TermService,
     templateService: templateService as TemplateService,
+    reportService: reportService as ReportService,
     mailIngestService: {} as MailIngestService,
     checkDatabase: async () => undefined,
   });
@@ -224,5 +227,20 @@ describe('HTTP app', () => {
       .set('Authorization', 'Bearer valid-token');
     expect(listed.status).toBe(200);
     expect(listed.body).toEqual({ data: [] });
+  });
+
+  it('protects the report summary and validates the period', async () => {
+    const forbiddenResponse = await request(makeApp(auxiliar))
+      .get('/api/v1/reports/summary')
+      .set('Authorization', 'Bearer valid-token');
+    // auxiliar en esta suite solo tiene cases:read: sin reports:read no pasa.
+    expect(forbiddenResponse.status).toBe(403);
+
+    const reporter: AuthUser = { ...admin, permissions: ['reports:read'] };
+    const invalidPeriod = await request(makeApp(reporter))
+      .get('/api/v1/reports/summary?from=2026-02-01&to=2026-01-01')
+      .set('Authorization', 'Bearer valid-token');
+    expect(invalidPeriod.status).toBe(400);
+    expect(invalidPeriod.body.error.code).toBe('VALIDATION_ERROR');
   });
 });

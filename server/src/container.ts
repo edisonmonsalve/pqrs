@@ -21,6 +21,8 @@ import { logger } from './infra/logger.js';
 import { DrizzleTermRepository } from './modules/terms/term.repository.js';
 import { TermService } from './modules/terms/term.service.js';
 import { DrizzleTemplateRepository } from './modules/templates/template.repository.js';
+import { DrizzleReportRepository } from './modules/reports/report.repository.js';
+import { ReportService } from './modules/reports/report.service.js';
 import { TemplateService } from './modules/templates/template.service.js';
 import { DrizzleUserRepository } from './modules/users/user.repository.js';
 import { UserService } from './modules/users/user.service.js';
@@ -50,6 +52,10 @@ export function createContainer() {
   const templateService = new TemplateService({
     templates: new DrizzleTemplateRepository(db),
     audit,
+  });
+  const reportService = new ReportService({
+    reports: new DrizzleReportRepository(db),
+    clock: systemClock,
   });
 
   const uploadBaseDir = resolveUploadBaseDir();
@@ -100,6 +106,7 @@ export function createContainer() {
     caseService,
     termService,
     templateService,
+    reportService,
     mailIngestService,
     mailIngestWorker,
     checkDatabase,
