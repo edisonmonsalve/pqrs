@@ -1,0 +1,1 @@
+ALTER TABLE `cases` ADD `mail_fields_json` json;

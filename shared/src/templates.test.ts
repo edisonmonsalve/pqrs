@@ -16,6 +16,10 @@ const VARIABLES: ResponseTemplateVariables = {
   asunto: 'Corte del servicio',
   fecha: '2026-01-05',
   fechaLimite: '2026-01-27',
+  poliza: '720562',
+  documento: '123456789',
+  telefono: '3001234567',
+  direccion: 'Calle 1 # 2-3',
 };
 
 describe('response template rendering (RF-19)', () => {
@@ -27,10 +31,10 @@ describe('response template rendering (RF-19)', () => {
   });
 
   it('leaves unknown variables untouched and reports them', () => {
-    const text = 'Póliza {{poliza}} del caso {{radicado}}';
-    expect(findUnknownTemplateVariables(text)).toEqual(['poliza']);
+    const text = 'Contrato {{contrato}} del caso {{radicado}}';
+    expect(findUnknownTemplateVariables(text)).toEqual(['contrato']);
     expect(renderResponseTemplateText(text, VARIABLES)).toBe(
-      'Póliza {{poliza}} del caso ACU-2026-000042',
+      'Contrato {{contrato}} del caso ACU-2026-000042',
     );
   });
 
@@ -50,7 +54,7 @@ describe('response template rendering (RF-19)', () => {
     const unknown = createResponseTemplateSchema.safeParse({
       name: 'Con variable no soportada',
       subject: 'Asunto válido',
-      body: 'Su póliza {{poliza}}',
+      body: 'Su contrato {{contrato}}',
     });
     expect(unknown.success).toBe(false);
 

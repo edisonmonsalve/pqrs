@@ -154,6 +154,7 @@ class FakeCases implements CaseRepository {
       internalGoalAt: data.internalGoalAt,
       closedAt: null,
       reopenedAt: null,
+      mailFields: null,
       version: 0,
       createdAt: data.receivedAt,
       updatedAt: data.receivedAt,

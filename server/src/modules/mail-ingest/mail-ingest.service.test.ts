@@ -232,6 +232,34 @@ describe('MailIngestService', () => {
     expect(event?.after).toMatchObject({ origin: 'SCHEDULED' });
   });
 
+  it('extracts labeled mail fields (RF-03) into the ingested case data', async () => {
+    const labeled = makeMessage({
+      uid: 110,
+      messageId: 'acuacar-form@example.com',
+      html: '<table><tr><td>Póliza</td><td>720562</td></tr><tr><td>Nombre completo</td><td>María Pérez</td></tr><tr><td>Cedula</td><td></td></tr><tr><td>Descripción solicitud del usuario</td><td>Solicito revisión</td></tr></table>',
+      text: null,
+    });
+    const { service, repository } = makeService([labeled]);
+
+    const result = await service.run(actor, {});
+
+    expect(result.created).toBe(1);
+    expect(repository.created[0]?.mailFields).toMatchObject({
+      poliza: '720562',
+      nombre: 'María Pérez',
+      documento: null,
+      descripcion: 'Solicito revisión',
+    });
+  });
+
+  it('leaves mailFields null when the body has no known labels', async () => {
+    const { service, repository } = makeService([makeMessage({})]);
+
+    await service.run(actor, {});
+
+    expect(repository.created[0]?.mailFields).toBeNull();
+  });
+
   it('skips duplicates by content fingerprint even when the Message-ID differs', async () => {
     const repeated = makeMessage({ uid: 105, messageId: 'reenvio@example.com' });
     const fingerprint = sha256Hex(

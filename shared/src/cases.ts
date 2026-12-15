@@ -318,12 +318,53 @@ export function replaceEmailInlineAssetUrls(
   });
 }
 
+/**
+ * Campos etiquetados extraídos del correo que originó el caso (RF-03).
+ * Formato Acuacar: póliza, nombre, documento/cédula, teléfono, dirección,
+ * correo y descripción de la solicitud. `null` en un campo = no venía en el
+ * correo; `missingFields` lista las claves vacías. El detalle es `null`
+ * cuando el caso no tiene extracción (manual o correo sin campos).
+ */
+export const MAIL_FIELD_KEYS = [
+  'poliza',
+  'documento',
+  'nombre',
+  'correo',
+  'direccion',
+  'telefono',
+  'descripcion',
+] as const;
+
+export type MailFieldKey = (typeof MAIL_FIELD_KEYS)[number];
+
+export interface MailFieldsDto {
+  poliza: string | null;
+  documento: string | null;
+  nombre: string | null;
+  correo: string | null;
+  direccion: string | null;
+  telefono: string | null;
+  descripcion: string | null;
+  missingFields: MailFieldKey[];
+}
+
+export type StoredMailFields = Omit<MailFieldsDto, 'missingFields'>;
+
+/** Claves de campos etiquetados vacías en una extracción (RF-03). */
+export function missingMailFieldKeys(fields: StoredMailFields): MailFieldKey[] {
+  return MAIL_FIELD_KEYS.filter((key) => {
+    const value = fields[key];
+    return value === null || value.trim() === '';
+  });
+}
+
 export interface CaseDetailDto extends CaseDto {
   events: CaseEventDto[];
   notes: CaseNoteDto[];
   assignments: CaseAssignmentDto[];
   responses: CaseResponseDto[];
   emails: CaseEmailDto[];
+  mailFields: MailFieldsDto | null;
 }
 
 export interface AlertRunDto {

@@ -1,5 +1,5 @@
 import type { AuditContext } from '../audit/audit.types.js';
-import type { Role } from '@pqr/shared';
+import type { Role, StoredMailFields } from '@pqr/shared';
 
 export interface ParsedAttachment {
   filename: string;
@@ -76,6 +76,8 @@ export interface NewIngestedCaseData {
   }>;
   actorUserId: string | null;
   actorRole: Role | null;
+  /** Campos etiquetados extraídos del correo (RF-03); null si no se reconoció ninguno. */
+  mailFields: StoredMailFields | null;
   context: AuditContext;
 }
 

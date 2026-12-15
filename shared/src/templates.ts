@@ -22,6 +22,26 @@ export const RESPONSE_TEMPLATE_VARIABLES = [
     label: '{{fechaLimite}}',
     description: 'Fecha límite legal (AAAA-MM-DD), si el caso ya la tiene',
   },
+  {
+    key: 'poliza',
+    label: '{{poliza}}',
+    description: 'Póliza extraída del correo (RF-03), si venía etiquetada',
+  },
+  {
+    key: 'documento',
+    label: '{{documento}}',
+    description: 'Documento/cédula extraído del correo (RF-03)',
+  },
+  {
+    key: 'telefono',
+    label: '{{telefono}}',
+    description: 'Teléfono extraído del correo (RF-03)',
+  },
+  {
+    key: 'direccion',
+    label: '{{direccion}}',
+    description: 'Dirección extraída del correo (RF-03)',
+  },
 ] as const;
 
 export type ResponseTemplateVariableKey = (typeof RESPONSE_TEMPLATE_VARIABLES)[number]['key'];
@@ -35,6 +55,10 @@ export interface ResponseTemplateVariables {
   asunto: string;
   fecha: string;
   fechaLimite: string;
+  poliza: string;
+  documento: string;
+  telefono: string;
+  direccion: string;
 }
 
 const KNOWN_VARIABLES = new Set<string>(

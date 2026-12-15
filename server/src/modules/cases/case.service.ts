@@ -6,6 +6,7 @@ import {
   CASE_STATUS_LABELS,
   computeCaseRisk,
   isClosedStatus,
+  missingMailFieldKeys,
   renderResponseTemplateText,
   toDateKey,
   type AddCaseNoteInput,
@@ -230,6 +231,9 @@ export class CaseService {
 
     return {
       ...toCaseDto(record, this.riskFor(record, holidays)),
+      mailFields: record.mailFields
+        ? { ...record.mailFields, missingFields: missingMailFieldKeys(record.mailFields) }
+        : null,
       events: events.map((event) => ({
         id: event.id,
         eventType: event.eventType,
@@ -546,6 +550,10 @@ export class CaseService {
       asunto: current.subject,
       fecha: current.receivedAt.toISOString().slice(0, 10),
       fechaLimite: current.deadlineAt?.toISOString().slice(0, 10) ?? '',
+      poliza: current.mailFields?.poliza ?? '',
+      documento: current.mailFields?.documento ?? '',
+      telefono: current.mailFields?.telefono ?? '',
+      direccion: current.mailFields?.direccion ?? '',
     };
   }
 

@@ -10,6 +10,7 @@ import {
   rewriteCidReferences,
   rewriteInlineImages,
 } from './mail-assets.js';
+import { extractMailFields } from './mail-fields.js';
 import { sha256Hex } from './mail-parser.js';
 import type {
   AttachmentStorage,
@@ -270,6 +271,10 @@ export class MailIngestService {
         await this.storage.save(storageKey, content);
       }
 
+      // RF-03: campos etiquetados del cuerpo (formato Acuacar); null si el
+      // correo no trae ninguno reconocible.
+      const extraction = extractMailFields({ text: message.text, html: message.html });
+
       const data: Parameters<MailIngestRepository['createIngestedCase']>[0] = {
         emailId,
         caseId,
@@ -299,6 +304,7 @@ export class MailIngestService {
         })),
         actorUserId: actor.id,
         actorRole: actor.role,
+        mailFields: extraction.hasAny ? extraction.fields : null,
         context,
       };
 

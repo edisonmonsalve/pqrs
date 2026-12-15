@@ -183,6 +183,7 @@ export class DrizzleMailIngestRepository implements MailIngestRepository {
         lastMessageId: data.messageId,
         threadRootMessageId: data.messageId,
         threadRootHash: data.messageIdHash,
+        mailFieldsJson: data.mailFields,
       });
 
       await insertEmailRows(tx, data);
@@ -245,6 +246,22 @@ export class DrizzleMailIngestRepository implements MailIngestRepository {
   async attachEmailToCase(data: NewIngestedCaseData): Promise<void> {
     await this.db.transaction(async (tx) => {
       await insertEmailRows(tx, data);
+
+      // RF-03: si el caso aún no tiene campos extraídos y este correo trae
+      // alguno reconocible, se adoptan (la primera extracción manda).
+      if (data.mailFields) {
+        const current = await tx
+          .select({ mailFieldsJson: cases.mailFieldsJson })
+          .from(cases)
+          .where(eq(cases.id, data.caseId))
+          .limit(1);
+        if (!current[0]?.mailFieldsJson) {
+          await tx
+            .update(cases)
+            .set({ mailFieldsJson: data.mailFields })
+            .where(eq(cases.id, data.caseId));
+        }
+      }
 
       await tx
         .update(cases)

@@ -1,7 +1,14 @@
-import type { CaseRisk, CaseStatus, ClientDto, PqrTypeDto, Role } from '@pqr/shared';
+import type {
+  CaseRisk,
+  CaseStatus,
+  ClientDto,
+  PqrTypeDto,
+  Role,
+  StoredMailFields,
+} from '@pqr/shared';
 import type { AuditContext } from '../audit/audit.types.js';
 
-export type { ClientDto, PqrTypeDto };
+export type { ClientDto, PqrTypeDto, StoredMailFields };
 
 export interface CaseRecord {
   id: string;
@@ -24,6 +31,7 @@ export interface CaseRecord {
   internalGoalAt: Date | null;
   closedAt: Date | null;
   reopenedAt: Date | null;
+  mailFields: StoredMailFields | null;
   version: number;
   createdAt: Date;
   updatedAt: Date;

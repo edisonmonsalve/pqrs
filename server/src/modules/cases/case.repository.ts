@@ -61,6 +61,7 @@ import type {
   PqrTypeDto,
   ResponseTemplateRecord,
   SlaRuleRecord,
+  StoredMailFields,
   StoredCaseFile,
   ThreadHeaders,
   TransitionCaseData,
@@ -92,6 +93,7 @@ const caseSelection = {
   internalGoalAt: cases.internalGoalAt,
   closedAt: cases.closedAt,
   reopenedAt: cases.reopenedAt,
+  mailFieldsJson: cases.mailFieldsJson,
   version: cases.version,
   createdAt: cases.createdAt,
   updatedAt: cases.updatedAt,
@@ -118,13 +120,15 @@ type CaseRow = {
   internalGoalAt: Date | null;
   closedAt: Date | null;
   reopenedAt: Date | null;
+  mailFieldsJson: StoredMailFields | null;
   version: number;
   createdAt: Date;
   updatedAt: Date;
 };
 
 function mapCase(row: CaseRow): CaseRecord {
-  return { ...row };
+  const { mailFieldsJson, ...rest } = row;
+  return { ...rest, mailFields: mailFieldsJson ?? null };
 }
 
 function escapeLike(value: string): string {

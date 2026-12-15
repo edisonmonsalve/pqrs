@@ -214,7 +214,7 @@ describe('HTTP app', () => {
       .send({
         name: 'Plantilla inválida',
         subject: 'Asunto de prueba',
-        body: 'Su póliza es {{poliza}}',
+        body: 'Su contrato es {{contrato}}',
       });
     expect(unknownVariable.status).toBe(400);
     expect(unknownVariable.body.error.code).toBe('VALIDATION_ERROR');

@@ -1,4 +1,4 @@
-import type { CaseStatus, Role } from '@pqr/shared';
+import type { CaseStatus, Role, StoredMailFields } from '@pqr/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -215,6 +215,9 @@ export const cases = mysqlTable(
     lastMessageId: varchar('last_message_id', { length: 998 }),
     threadRootMessageId: varchar('thread_root_message_id', { length: 998 }),
     threadRootHash: char('thread_root_hash', { length: 64 }),
+    // Campos etiquetados extraídos del correo origen (RF-03); null en casos
+    // manuales o correos sin campos reconocibles.
+    mailFieldsJson: json('mail_fields_json').$type<StoredMailFields>(),
     version: int('version', { unsigned: true }).notNull().default(0),
     ...timestamps(),
   },

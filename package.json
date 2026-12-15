@@ -34,6 +34,8 @@
     "db:migrate": "npm run db:migrate -w @pqr/server",
     "db:externalize-email-html": "npm run db:externalize-email-html -w @pqr/server",
     "db:optimize-email-assets": "npm run db:optimize-email-assets -w @pqr/server",
+    "predb:extract-mail-fields": "npm run build -w @pqr/shared",
+    "db:extract-mail-fields": "npm run db:extract-mail-fields -w @pqr/server",
     "predb:seed": "npm run build -w @pqr/shared",
     "db:seed": "npm run db:seed -w @pqr/server",
     "db:studio": "npm run db:studio -w @pqr/server"

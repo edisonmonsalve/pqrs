@@ -155,7 +155,7 @@ describe('TemplateService (RF-19)', () => {
     ).rejects.toMatchObject({ status: 404 });
 
     await expect(
-      service.create({ ...base, body: 'Póliza {{poliza}}' }, actor, {}),
+      service.create({ ...base, body: 'Contrato {{contrato}}' }, actor, {}),
     ).rejects.toMatchObject({ status: 400, code: 'VALIDATION_ERROR' });
   });
 
