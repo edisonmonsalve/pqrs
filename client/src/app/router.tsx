@@ -87,6 +87,12 @@ export const router = createBrowserRouter([
         ),
       },
       { path: 'admin', element: <Navigate to="/admin/usuarios" replace /> },
+      // Redirecciones de rutas antiguas o adivinadas a su destino actual.
+      { path: 'usuarios', element: <Navigate to="/admin/usuarios" replace /> },
+      { path: 'catalogos', element: <Navigate to="/admin/catalogos" replace /> },
+      { path: 'auditoria', element: <Navigate to="/admin/auditoria" replace /> },
+      { path: 'dashboard', element: <Navigate to="/tablero" replace /> },
+      { path: 'casos/:id', element: <Navigate to="/casos" replace /> },
     ],
   },
   {
