@@ -101,7 +101,7 @@ La ERS no define qué radicado asignar cuando no se identifica cliente o tipo (R
 
 ### Plazo y meta interna
 
-`cases.deadline_at` e `internal_goal_at` se calculan al clasificar usando `sla_rules`, `holidays` y la fecha de inicio que defina el negocio. Mientras esa decisión no esté cerrada, las columnas admiten `NULL`. No se debe interpretar `NULL` como "sin plazo": significa "aún no calculable".
+`cases.deadline_at` e `internal_goal_at` se calculan al radicar o clasificar usando `sla_rules`, `holidays` y la fecha de recepción (encabezado `Date`). Implementación provisional alineada con RN-02/RF-10: `deadline_at = received_at + business_days` días hábiles e `internal_goal_at = deadline_at - internal_goal_days` días hábiles (saltando sábados, domingos y festivos). Queda pendiente con Discol/Jurídico confirmar si los días de la meta interna son hábiles o calendario, la zona horaria/hora de corte y el redondeo del 70 %. Mientras una decisión no esté cerrada, las columnas admiten `NULL`. No se debe interpretar `NULL` como "sin plazo": significa "aún no calculable".
 
 ### Hilos de correo
 

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   addBusinessDays,
   canTransition,
+  subtractBusinessDays,
   CASE_STATUS_LABELS,
   computeCaseRisk,
   isClosedStatus,
@@ -170,11 +171,17 @@ export class CaseService {
       (await this.cases.getSettingNumber('internal_goal_days')) ??
       DEFAULT_INTERNAL_GOAL_DAYS;
 
+    // RN-02/RF-10: la meta interna es la fecha límite legal menos N días.
+    // Se restan días hábiles de forma provisional (pendiente confirmar con
+    // Discol/Jurídico si los N días son hábiles o calendario).
+    const deadlineAt = addBusinessDays(receivedAt, businessDays, holidays);
+    const internalGoalAt = subtractBusinessDays(deadlineAt, internalGoalDays, holidays);
+
     const seq = await this.cases.nextRadicado(client.id, year);
     return {
       radicado: formatRadicado(client.radicadoFormat, client.code, year, seq),
-      deadlineAt: addBusinessDays(receivedAt, businessDays, holidays),
-      internalGoalAt: addBusinessDays(receivedAt, internalGoalDays, holidays),
+      deadlineAt,
+      internalGoalAt,
     };
   }
 

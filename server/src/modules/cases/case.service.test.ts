@@ -470,8 +470,8 @@ describe('CaseService', () => {
     expect(created.status).toBe('RADICADA');
     // 15 días hábiles desde el viernes 2026-01-02 = viernes 2026-01-23.
     expect(created.deadlineAt).toBe('2026-01-23T15:00:00.000Z');
-    // Meta interna de 2 días hábiles = martes 2026-01-06.
-    expect(created.internalGoalAt).toBe('2026-01-06T15:00:00.000Z');
+    // Meta interna = fecha límite (viernes 2026-01-23) menos 2 días hábiles = miércoles 2026-01-21.
+    expect(created.internalGoalAt).toBe('2026-01-21T15:00:00.000Z');
     expect(repository.notes).toHaveLength(1);
     expect(repository.notes[0]?.body).toContain('detalle de su factura');
     expect(audit.events.at(-1)?.action).toBe('CASE_CREATED');

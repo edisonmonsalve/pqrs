@@ -37,6 +37,28 @@ export function addBusinessDays(
   return result;
 }
 
+/**
+ * Resta días hábiles a una fecha conservando la hora. El día de inicio no
+ * cuenta y se omiten sábados, domingos y festivos.
+ */
+export function subtractBusinessDays(
+  end: Date,
+  businessDays: number,
+  holidays: HolidaySet = new Set(),
+): Date {
+  const result = new Date(end);
+  let remaining = Math.max(0, Math.trunc(businessDays));
+
+  while (remaining > 0) {
+    result.setUTCDate(result.getUTCDate() - 1);
+    if (isBusinessDay(result, holidays)) {
+      remaining -= 1;
+    }
+  }
+
+  return result;
+}
+
 /** Cuenta los días hábiles posteriores a `from` hasta `to` (inclusive). */
 export function businessDaysBetween(
   from: Date,

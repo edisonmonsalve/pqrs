@@ -31,7 +31,7 @@ describe('computeCaseRisk (provisional)', () => {
   const base = {
     status: 'EN_GESTION' as const,
     receivedAt: new Date('2026-01-05T15:00:00.000Z'), // lunes
-    internalGoalAt: new Date('2026-01-07T15:00:00.000Z'), // 2 días hábiles
+    internalGoalAt: new Date('2026-01-07T15:00:00.000Z'), // meta interna intermedia
     deadlineAt: new Date('2026-01-26T15:00:00.000Z'),
   };
 
