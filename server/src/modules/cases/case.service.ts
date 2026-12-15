@@ -49,6 +49,8 @@ import {
 import type { Mailer } from '../../infra/mail/mailer.js';
 import type { AttachmentStorage } from '../mail-ingest/mail-ingest.types.js';
 import type { AuditContext, AuditWriter } from '../audit/audit.types.js';
+import { blobStorageKey } from '../mail-ingest/mail-assets.js';
+import { sha256Hex } from '../mail-ingest/mail-parser.js';
 import { suggestClassification } from './case-classifier.js';
 import type {
   CaseRecord,
@@ -652,6 +654,35 @@ export class CaseService {
     return templates.map((template) => this.toTemplateDto(template));
   }
 
+  /**
+   * Guarda un archivo nuevo para adjuntar a una respuesta (ADR-024): se
+   * almacena como blob por SHA-256 (deduplicado, mismo esquema que los
+   * adjuntos entrantes) y se devuelve su referencia para el borrador.
+   */
+  async storeResponseUpload(file: {
+    filename: string;
+    contentType: string | undefined;
+    content: Buffer;
+  }): Promise<{
+    storageKey: string;
+    filename: string;
+    contentType: string;
+    sizeBytes: number;
+  }> {
+    if (file.content.length === 0) {
+      throw validationError('El archivo está vacío');
+    }
+    const filename =
+      file.filename
+        .replace(/^.*[/\\]/, '')
+        .trim()
+        .slice(0, 255) || 'adjunto';
+    const contentType = file.contentType?.trim() || 'application/octet-stream';
+    const storageKey = blobStorageKey(sha256Hex(file.content));
+    await this.files.save(storageKey, file.content);
+    return { storageKey, filename, contentType, sizeBytes: file.content.length };
+  }
+
   /** Guarda una respuesta como borrador; el envío real va en sendResponse. */
   async createResponse(
     id: string,
@@ -697,9 +728,22 @@ export class CaseService {
       usedTemplate = template;
     }
 
-    // Adjuntos salientes: se reutilizan archivos del hilo del caso.
+    // Adjuntos salientes: archivos del hilo del caso o subidos nuevos (blobs).
     const attachments: ResponseAttachmentRef[] = [];
     for (const ref of input.attachments ?? []) {
+      if ('storageKey' in ref) {
+        if (!ref.storageKey.startsWith('blobs/')) {
+          throw validationError('Referencia de adjunto inválida');
+        }
+        attachments.push({
+          emailId: null,
+          attachmentId: null,
+          storageKey: ref.storageKey,
+          filename: ref.filename,
+          contentType: ref.contentType,
+        });
+        continue;
+      }
       const file = await this.cases.findAttachment(current.id, ref.emailId, ref.attachmentId);
       if (!file) {
         throw validationError('Uno de los adjuntos seleccionados no existe en este caso');
@@ -793,6 +837,17 @@ export class CaseService {
     try {
       const mailAttachments: Array<{ filename: string; contentType: string; content: Buffer }> = [];
       for (const ref of response.attachments) {
+        if (ref.storageKey) {
+          mailAttachments.push({
+            filename: ref.filename,
+            contentType: ref.contentType,
+            content: await this.files.read(ref.storageKey),
+          });
+          continue;
+        }
+        if (!ref.emailId || !ref.attachmentId) {
+          throw new Error(`Adjunto no disponible: ${ref.filename}`);
+        }
         const file = await this.cases.findAttachment(current.id, ref.emailId, ref.attachmentId);
         if (!file) {
           throw new Error(`Adjunto no disponible: ${ref.filename}`);

@@ -1,4 +1,11 @@
-import { Router, type RequestHandler } from 'express';
+import {
+  Router,
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from 'express';
+import multer from 'multer';
 import {
   addCaseNoteSchema,
   assignCaseSchema,
@@ -15,7 +22,7 @@ import {
 } from '@pqr/shared';
 import { z } from 'zod';
 import { asyncHandler } from '../../infra/http/async-handler.js';
-import { unauthorized } from '../../infra/http/errors.js';
+import { unauthorized, validationError } from '../../infra/http/errors.js';
 import { validateBody } from '../../infra/http/validate.js';
 import { buildAuditContext } from '../audit/audit.http.js';
 import type { MailIngestService } from '../mail-ingest/mail-ingest.service.js';
@@ -29,6 +36,28 @@ export interface CaseRouterDeps {
 }
 
 const idSchema = z.string().uuid();
+
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const uploadMiddleware = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+});
+
+function uploadSingleFile(req: Request, res: Response, next: NextFunction): void {
+  uploadMiddleware.single('file')(req, res, (error: unknown) => {
+    if (error) {
+      next(
+        validationError(
+          error instanceof Error
+            ? `No se pudo recibir el archivo: ${error.message}`
+            : 'No se pudo recibir el archivo',
+        ),
+      );
+      return;
+    }
+    next();
+  });
+}
 
 export function createCaseRouter(deps: CaseRouterDeps): Router {
   const router = Router();
@@ -231,6 +260,28 @@ export function createCaseRouter(deps: CaseRouterDeps): Router {
       const id = idSchema.parse(req.params.id);
       const note = await service.addNote(id, req.body, actor, buildAuditContext(req));
       res.status(201).json({ data: note });
+    }),
+  );
+
+  // Subida de un archivo nuevo para adjuntar a una respuesta (ADR-024):
+  // se guarda como blob y devuelve su referencia para el borrador.
+  router.post(
+    '/:id/response-attachments',
+    deps.requirePermission('cases:reply'),
+    uploadSingleFile,
+    asyncHandler(async (req, res) => {
+      const id = idSchema.parse(req.params.id);
+      await service.detail(id); // 404 si el caso no existe
+      const file = (req as Request & { file?: Express.Multer.File }).file;
+      if (!file) {
+        throw validationError('Falta el archivo (campo «file»)');
+      }
+      const stored = await service.storeResponseUpload({
+        filename: file.originalname,
+        contentType: file.mimetype,
+        content: file.buffer,
+      });
+      res.status(201).json({ data: stored });
     }),
   );
 

@@ -198,13 +198,21 @@ export const createCaseResponseSchema = z
     bodyText: z.string().trim().min(1).max(20000).optional(),
     recipients: z.array(emailSchema).min(1).max(20),
     cc: z.array(emailSchema).max(20).optional(),
-    // Adjuntos salientes reutilizando archivos del hilo del caso (ADR-020).
+    // Adjuntos salientes: archivos del hilo del caso (ADR-020) o subidos
+    // nuevos al servidor como blobs (ADR-024).
     attachments: z
       .array(
-        z.object({
-          emailId: z.string().uuid(),
-          attachmentId: z.string().uuid(),
-        }),
+        z.union([
+          z.object({
+            emailId: z.string().uuid(),
+            attachmentId: z.string().uuid(),
+          }),
+          z.object({
+            storageKey: z.string().trim().min(1).max(512),
+            filename: z.string().trim().min(1).max(255),
+            contentType: z.string().trim().min(1).max(120),
+          }),
+        ]),
       )
       .max(10)
       .optional(),
@@ -285,12 +293,24 @@ export interface CaseAssignmentDto {
   unassignedAt: string | null;
 }
 
-/** Adjunto saliente resuelto (archivo del hilo que se envía con la respuesta). */
+/**
+ * Adjunto saliente resuelto al guardar el borrador: del hilo del caso
+ * (`emailId`/`attachmentId`) o subido nuevo (`storageKey` de blob).
+ */
 export interface ResponseAttachmentRef {
-  emailId: string;
-  attachmentId: string;
+  emailId: string | null;
+  attachmentId: string | null;
+  storageKey?: string;
   filename: string;
   contentType: string;
+}
+
+/** Resultado de subir un archivo nuevo para adjuntar a una respuesta. */
+export interface ResponseUploadDto {
+  storageKey: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
 }
 
 export interface CaseResponseDto {

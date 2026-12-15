@@ -806,6 +806,76 @@ describe('CaseService', () => {
     ).rejects.toMatchObject({ status: 400, code: 'VALIDATION_ERROR' });
   });
 
+  it('stores new uploads as content-addressed blobs and sends them (ADR-024)', async () => {
+    const { service, mailer, files } = makeService();
+    const created = await createSampleCase(service);
+
+    const upload = await service.storeResponseUpload({
+      filename: 'carpeta/soporte final.pdf',
+      contentType: 'application/pdf',
+      content: Buffer.from('nuevo-soporte'),
+    });
+    expect(upload.filename).toBe('soporte final.pdf');
+    expect(upload.storageKey).toMatch(/^blobs\/[0-9a-f]{2}\/[0-9a-f]{64}$/);
+    expect(files.files.get(upload.storageKey)?.toString()).toBe('nuevo-soporte');
+
+    // Mismo contenido = misma clave (deduplicado).
+    const again = await service.storeResponseUpload({
+      filename: 'otro nombre.pdf',
+      contentType: 'application/pdf',
+      content: Buffer.from('nuevo-soporte'),
+    });
+    expect(again.storageKey).toBe(upload.storageKey);
+
+    const draft = await service.createResponse(
+      created.id,
+      {
+        subject: 'Respuesta con archivo nuevo',
+        bodyText: 'Adjunto el soporte nuevo.',
+        recipients: ['ciudadano@example.com'],
+        attachments: [
+          {
+            storageKey: upload.storageKey,
+            filename: upload.filename,
+            contentType: upload.contentType,
+          },
+        ],
+      },
+      coordinator,
+      {},
+    );
+    expect(draft.attachments[0]).toMatchObject({
+      emailId: null,
+      attachmentId: null,
+      storageKey: upload.storageKey,
+      filename: 'soporte final.pdf',
+    });
+
+    await service.sendResponse(created.id, draft.id, coordinator, {});
+    expect(mailer.sent[0]?.attachments?.[0]?.content.toString()).toBe('nuevo-soporte');
+
+    // Claves fuera de blobs/ se rechazan (no leer archivos arbitrarios).
+    await expect(
+      service.createResponse(
+        created.id,
+        {
+          subject: 'Traversal',
+          bodyText: 'Texto.',
+          recipients: ['ciudadano@example.com'],
+          attachments: [
+            {
+              storageKey: '../../secret.txt',
+              filename: 'secret.txt',
+              contentType: 'text/plain',
+            },
+          ],
+        },
+        coordinator,
+        {},
+      ),
+    ).rejects.toMatchObject({ status: 400, code: 'VALIDATION_ERROR' });
+  });
+
   it('marks the response as FAILED and allows retrying after a delivery error', async () => {
     const { service, repository, mailer } = makeService();
     const created = await createSampleCase(service);

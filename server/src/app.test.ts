@@ -35,6 +35,7 @@ function makeApp(
   templateService: Partial<TemplateService> = {},
   reportService: Partial<ReportService> = {},
   auditReader: Partial<AuditReader> = {},
+  caseService: Partial<CaseService> = {},
 ) {
   const authService = {
     authenticate: async () => {
@@ -48,7 +49,7 @@ function makeApp(
   return createApp({
     authService,
     userService: {} as UserService,
-    caseService: {} as CaseService,
+    caseService: caseService as CaseService,
     termService: termService as TermService,
     templateService: templateService as TemplateService,
     reportService: reportService as ReportService,
@@ -290,6 +291,43 @@ describe('HTTP app', () => {
     expect(response.status).toBe(200);
     expect(response.body.data[0].action).toBe('CASE_CLASSIFIED');
     expect(response.body.meta).toMatchObject({ total: 1, totalPages: 1 });
+  });
+
+  it('uploads a response attachment as multipart and rejects missing files', async () => {
+    const replier: AuthUser = { ...admin, permissions: ['cases:reply'] };
+    const caseId = '11111111-1111-4111-8111-111111111111';
+    const app = makeApp(
+      replier,
+      {},
+      {},
+      {},
+      {},
+      {
+        detail: async () => ({}),
+        storeResponseUpload: async () => ({
+          storageKey: 'blobs/ab/abc123',
+          filename: 'soporte.pdf',
+          contentType: 'application/pdf',
+          sizeBytes: 4,
+        }),
+      },
+    );
+
+    const uploaded = await request(app)
+      .post(`/api/v1/cases/${caseId}/response-attachments`)
+      .set('Authorization', 'Bearer valid-token')
+      .attach('file', Buffer.from('data'), {
+        filename: 'soporte.pdf',
+        contentType: 'application/pdf',
+      });
+    expect(uploaded.status).toBe(201);
+    expect(uploaded.body.data).toMatchObject({ storageKey: 'blobs/ab/abc123', sizeBytes: 4 });
+
+    const missing = await request(app)
+      .post(`/api/v1/cases/${caseId}/response-attachments`)
+      .set('Authorization', 'Bearer valid-token');
+    expect(missing.status).toBe(400);
+    expect(missing.body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('protects classification params administration', async () => {
