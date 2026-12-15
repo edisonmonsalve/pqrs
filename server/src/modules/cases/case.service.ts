@@ -975,28 +975,31 @@ export class CaseService {
       context,
     });
 
-    // Automatización (ADR-025): al enviar con éxito el caso pasa solo a
-    // RESPONDIDA, sin el gesto manual de transición. El cierre sigue manual.
-    let autoTransitioned = false;
-    if (
-      current.status !== 'RESPONDIDA' &&
-      current.status !== 'CERRADA' &&
-      canTransition(current.status, 'RESPONDIDA')
-    ) {
-      try {
-        await this.cases.transition({
-          caseId: current.id,
-          toStatus: 'RESPONDIDA',
-          actorUserId: actor.id,
-          actorRole: actor.role,
-          note: 'Paso automático a Respondida al enviar la respuesta (RF-22)',
-          at,
-          context,
-        });
-        autoTransitioned = true;
-      } catch {
-        // El envío ya quedó registrado; el estado lo ajusta operación.
-      }
+    // Automatización (ADR-025/026): al enviar con éxito el caso avanza solo.
+    // Con autoCloseOnSend va directo a CERRADA (RF-22); si no, a RESPONDIDA.
+    const classificationParams = await this.getClassificationParams();
+    let autoTransitionedTo: string | undefined;
+    if (classificationParams.autoCloseOnSend) {
+      const closed = await this.autoTransitionTo(
+        current,
+        'CERRADA',
+        'Cierre automático al enviar la respuesta (RF-22)',
+        actor,
+        at,
+        context,
+      );
+      if (closed) autoTransitionedTo = 'CERRADA';
+    }
+    if (!autoTransitionedTo) {
+      const responded = await this.autoTransitionTo(
+        current,
+        'RESPONDIDA',
+        'Paso automático a Respondida al enviar la respuesta (RF-22)',
+        actor,
+        at,
+        context,
+      );
+      if (responded) autoTransitionedTo = 'RESPONDIDA';
     }
 
     await this.audit.record({
@@ -1008,7 +1011,7 @@ export class CaseService {
       after: {
         responseId: response.id,
         providerMessageId,
-        ...(autoTransitioned ? { autoTransitionedTo: 'RESPONDIDA' } : {}),
+        ...(autoTransitionedTo ? { autoTransitionedTo } : {}),
       },
       ...context,
     });
@@ -1156,6 +1159,40 @@ export class CaseService {
       },
       params,
     );
+  }
+
+  /**
+   * Transición automática tras un envío exitoso. Subir a RESPONDIDA respeta
+   * la máquina de estados; llegar a CERRADA es la excepción del sistema (el
+   * envío es el hecho que justifica el cierre desde cualquier estado abierto)
+   * y genera un único evento. Nunca rompe el envío ya registrado.
+   */
+  private async autoTransitionTo(
+    current: CaseRecord,
+    toStatus: CaseStatus,
+    note: string,
+    actor: ClassificationActor,
+    at: Date,
+    context: AuditContext,
+  ): Promise<boolean> {
+    if (current.status === toStatus || current.status === 'CERRADA') return false;
+    if (toStatus !== 'CERRADA' && !canTransition(current.status, toStatus)) return false;
+
+    try {
+      await this.cases.transition({
+        caseId: current.id,
+        toStatus,
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        note,
+        ...(toStatus === 'CERRADA' ? { closedAt: at } : {}),
+        at,
+        context,
+      });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private async classifyRecord(

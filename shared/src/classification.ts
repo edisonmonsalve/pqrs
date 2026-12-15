@@ -42,7 +42,9 @@ export const classificationParamsSchema = z.object({
   }),
   formSignalEnabled: z.boolean(),
   // Asignación automática por menor carga tras clasificar (ADR-025).
-  autoAssignEnabled: z.boolean().default(false),
+  autoAssignEnabled: z.boolean().default(true),
+  // Cierre automático del caso al enviar la respuesta con éxito (ADR-026, RF-22).
+  autoCloseOnSend: z.boolean().default(true),
   brands: z
     .array(
       z.object({
@@ -72,7 +74,8 @@ export const DEFAULT_CLASSIFICATION_PARAMS: ClassificationParams = {
   typeMinScore: 3,
   weights: { domain: 4, form: 4, mailbox: 3, mentionCap: 4 },
   formSignalEnabled: true,
-  autoAssignEnabled: false,
+  autoAssignEnabled: true,
+  autoCloseOnSend: true,
   brands: [
     { code: 'ACU', brand: 'acuacar', domains: ['acuacar.com'] },
     { code: 'SUR', brand: 'surtigas', domains: ['surtigas.com', 'surtigas.co'] },

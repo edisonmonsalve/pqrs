@@ -249,24 +249,28 @@ export class DrizzleMailIngestRepository implements MailIngestRepository {
 
       // RF-03: si el caso aún no tiene campos extraídos y este correo trae
       // alguno reconocible, se adoptan (la primera extracción manda).
-      if (data.mailFields) {
-        const current = await tx
-          .select({ mailFieldsJson: cases.mailFieldsJson })
-          .from(cases)
-          .where(eq(cases.id, data.caseId))
-          .limit(1);
-        if (!current[0]?.mailFieldsJson) {
-          await tx
-            .update(cases)
-            .set({ mailFieldsJson: data.mailFields })
-            .where(eq(cases.id, data.caseId));
-        }
+      // ADR-026: si el caso estaba CERRADA, la respuesta del ciudadano lo
+      // reabre automáticamente (queda en el evento EMAIL_RECEIVED).
+      const currentRows = await tx
+        .select({ mailFieldsJson: cases.mailFieldsJson, status: cases.status })
+        .from(cases)
+        .where(eq(cases.id, data.caseId))
+        .limit(1);
+      const currentCase = currentRows[0];
+      const autoReopened = currentCase?.status === 'CERRADA';
+
+      if (data.mailFields && !currentCase?.mailFieldsJson) {
+        await tx
+          .update(cases)
+          .set({ mailFieldsJson: data.mailFields })
+          .where(eq(cases.id, data.caseId));
       }
 
       await tx
         .update(cases)
         .set({
           lastMessageId: data.messageId ?? undefined,
+          ...(autoReopened ? { status: 'REABIERTA' as const, reopenedAt: new Date() } : {}),
           version: sql`${cases.version} + 1`,
         })
         .where(eq(cases.id, data.caseId));
@@ -277,7 +281,11 @@ export class DrizzleMailIngestRepository implements MailIngestRepository {
         actorUserId: data.actorUserId,
         actorRole: data.actorRole,
         occurredAt: data.receivedAt,
-        afterJson: { emailId: data.emailId, messageIdHash: data.messageIdHash },
+        afterJson: {
+          emailId: data.emailId,
+          messageIdHash: data.messageIdHash,
+          ...(autoReopened ? { autoReopened: true } : {}),
+        },
         ip: data.context.ip ?? null,
         userAgent: data.context.userAgent ?? null,
         requestId: data.context.requestId ?? null,

@@ -740,17 +740,50 @@ describe('CaseService', () => {
     expect(mailer.sent[0]?.messageId).toMatch(/^<[^@]+@discol\.test>$/);
     expect(audit.events.at(-1)?.action).toBe('RESPONSE_SENT');
 
-    // ADR-025: enviar mueve el caso solo a RESPONDIDA (sin gesto manual);
+    // ADR-026: enviar cierra el caso solo (autoCloseOnSend por defecto);
     // repetir la transición manual ya no aplica.
-    expect(repository.cases.get(created.id)?.status).toBe('RESPONDIDA');
-    expect(audit.events.at(-1)?.after).toMatchObject({ autoTransitionedTo: 'RESPONDIDA' });
+    expect(repository.cases.get(created.id)?.status).toBe('CERRADA');
+    expect(audit.events.at(-1)?.after).toMatchObject({ autoTransitionedTo: 'CERRADA' });
     await expect(
       service.transition(created.id, { toStatus: 'RESPONDIDA' }, coordinator, {}),
     ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
+  it('only moves to RESPONDIDA on send when auto-close is disabled (ADR-026)', async () => {
+    const { service, repository } = makeService();
+    const { DEFAULT_CLASSIFICATION_PARAMS } = await import('@pqr/shared');
+    repository.settings.set('classification_params', {
+      ...structuredClone(DEFAULT_CLASSIFICATION_PARAMS),
+      autoCloseOnSend: false,
+      autoAssignEnabled: false,
+    });
+    const created = await createSampleCase(service);
+    await service.assign(created.id, { assigneeId: ASSIGNEE_ID }, coordinator, {});
+    await service.transition(created.id, { toStatus: 'EN_GESTION' }, coordinator, {});
+
+    const draft = await service.createResponse(
+      created.id,
+      {
+        subject: 'Respuesta sin cierre automático',
+        bodyText: 'Texto.',
+        recipients: ['ciudadano@example.com'],
+      },
+      coordinator,
+      {},
+    );
+    await service.sendResponse(created.id, draft.id, coordinator, {});
+
+    expect(repository.cases.get(created.id)?.status).toBe('RESPONDIDA');
+  });
+
   it('sends thread attachments selected at draft creation (outgoing attachments)', async () => {
     const { service, repository, mailer, files } = makeService();
+    const { DEFAULT_CLASSIFICATION_PARAMS } = await import('@pqr/shared');
+    repository.settings.set('classification_params', {
+      ...structuredClone(DEFAULT_CLASSIFICATION_PARAMS),
+      autoCloseOnSend: false,
+      autoAssignEnabled: false,
+    });
     const created = await createSampleCase(service);
     const emailId = '11111111-1111-4111-8111-111111111111';
     const attachmentId = '22222222-2222-4222-8222-222222222222';
@@ -807,7 +840,13 @@ describe('CaseService', () => {
   });
 
   it('stores new uploads as content-addressed blobs and sends them (ADR-024)', async () => {
-    const { service, mailer, files } = makeService();
+    const { service, repository, mailer, files } = makeService();
+    const { DEFAULT_CLASSIFICATION_PARAMS } = await import('@pqr/shared');
+    repository.settings.set('classification_params', {
+      ...structuredClone(DEFAULT_CLASSIFICATION_PARAMS),
+      autoCloseOnSend: false,
+      autoAssignEnabled: false,
+    });
     const created = await createSampleCase(service);
 
     const upload = await service.storeResponseUpload({
@@ -1028,6 +1067,11 @@ describe('CaseService', () => {
 
   it('classifies a pending case with radicado and deadlines', async () => {
     const { service, repository, audit } = makeService();
+    const { DEFAULT_CLASSIFICATION_PARAMS } = await import('@pqr/shared');
+    repository.settings.set('classification_params', {
+      ...structuredClone(DEFAULT_CLASSIFICATION_PARAMS),
+      autoAssignEnabled: false,
+    });
     const pending = await createSampleCase(service);
     const stored = repository.cases.get(pending.id);
     if (stored) {
@@ -1058,6 +1102,12 @@ describe('CaseService', () => {
 
   it('classifies automatically with system actor and AUTO origin (RF-07)', async () => {
     const { service, repository, audit } = makeService();
+    // Aislar de la asignación automática (activa por defecto desde ADR-026).
+    const { DEFAULT_CLASSIFICATION_PARAMS } = await import('@pqr/shared');
+    repository.settings.set('classification_params', {
+      ...structuredClone(DEFAULT_CLASSIFICATION_PARAMS),
+      autoAssignEnabled: false,
+    });
     const pending = await createSampleCase(service);
     const stored = repository.cases.get(pending.id);
     if (stored) {
