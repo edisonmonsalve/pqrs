@@ -166,6 +166,7 @@ El contenedor de la base conserva los datos en el volumen `db_data` y la API los
 | `npm run db:extract-mail-fields`    | Extrae campos etiquetados (RF-03) de correos históricos a `cases.mail_fields_json`; idempotente                             |
 | `npm run db:auto-classify-pending`  | Clasifica pendientes históricos con sugerencia completa (RF-07); dry-run por defecto, `--apply` en workspace server escribe |
 | `npm run db:import-history`         | Importa la hoja histórica CSV como casos `MIGRATED` (RF-32); dry-run por defecto, `--apply` en workspace server escribe     |
+| `npm run db:load-test`              | Prueba de carga RNF-05 (10.000 casos sintéticos, p95 por endpoint, autolimpieza); requiere la API corriendo                 |
 | `npm run db:seed`                   | Crea administrador inicial y configuración base                                                                             |
 | `npm run db:studio`                 | Abre Drizzle Studio                                                                                                         |
 
@@ -187,24 +188,25 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 
 ## Decisiones de arquitectura
 
-| ADR                                                          | Decisión                                              |
-| ------------------------------------------------------------ | ----------------------------------------------------- |
-| [ADR-001](docs/adr/0001-monolito-modular-monorepo.md)        | Monolito modular en monorepo npm                      |
-| [ADR-002](docs/adr/0002-mariadb.md)                          | MariaDB 11.4 LTS                                      |
-| [ADR-003](docs/adr/0003-drizzle-migraciones.md)              | Drizzle ORM y migraciones SQL                         |
-| [ADR-004](docs/adr/0004-autenticacion-jwt.md)                | JWT corto y refresh rotativo                          |
-| [ADR-005](docs/adr/0005-rbac.md)                             | RBAC con permisos compartidos                         |
-| [ADR-006](docs/adr/0006-auditoria-outbox.md)                 | Auditoría de solo inserción y outbox                  |
-| [ADR-007](docs/adr/0007-ingesta-correo.md)                   | Ingesta IMAP idempotente (propuesta)                  |
-| [ADR-008](docs/adr/0008-frontend-antd-tokens.md)             | React + Ant Design con tokens de los diseños          |
-| [ADR-009](docs/adr/0009-html-imagenes-correo.md)             | HTML e imágenes de correo en blobs                    |
-| [ADR-010](docs/adr/0010-catalogos-plazos-festivos.md)        | Catálogos, plazos SLA y festivos (RF-12)              |
-| [ADR-011](docs/adr/0011-plantillas-respuesta.md)             | Plantillas de respuesta con variables (RF-19)         |
-| [ADR-012](docs/adr/0012-worker-ingesta-programada.md)        | Worker programado de ingesta IMAP                     |
-| [ADR-013](docs/adr/0013-extractor-campos-etiquetados.md)     | Extractor de campos etiquetados (RF-03)               |
-| [ADR-014](docs/adr/0014-clasificacion-automatica.md)         | Clasificación automática conservadora (RF-07)         |
-| [ADR-015](docs/adr/0015-tablero-informes.md)                 | Tablero e informes de cumplimiento (RF-27 a RF-29)    |
-| [ADR-016](docs/adr/0016-migracion-historico-hoja-calculo.md) | Migración del histórico de la hoja de cálculo (RF-32) |
+| ADR                                                          | Decisión                                                 |
+| ------------------------------------------------------------ | -------------------------------------------------------- |
+| [ADR-001](docs/adr/0001-monolito-modular-monorepo.md)        | Monolito modular en monorepo npm                         |
+| [ADR-002](docs/adr/0002-mariadb.md)                          | MariaDB 11.4 LTS                                         |
+| [ADR-003](docs/adr/0003-drizzle-migraciones.md)              | Drizzle ORM y migraciones SQL                            |
+| [ADR-004](docs/adr/0004-autenticacion-jwt.md)                | JWT corto y refresh rotativo                             |
+| [ADR-005](docs/adr/0005-rbac.md)                             | RBAC con permisos compartidos                            |
+| [ADR-006](docs/adr/0006-auditoria-outbox.md)                 | Auditoría de solo inserción y outbox                     |
+| [ADR-007](docs/adr/0007-ingesta-correo.md)                   | Ingesta IMAP idempotente (propuesta)                     |
+| [ADR-008](docs/adr/0008-frontend-antd-tokens.md)             | React + Ant Design con tokens de los diseños             |
+| [ADR-009](docs/adr/0009-html-imagenes-correo.md)             | HTML e imágenes de correo en blobs                       |
+| [ADR-010](docs/adr/0010-catalogos-plazos-festivos.md)        | Catálogos, plazos SLA y festivos (RF-12)                 |
+| [ADR-011](docs/adr/0011-plantillas-respuesta.md)             | Plantillas de respuesta con variables (RF-19)            |
+| [ADR-012](docs/adr/0012-worker-ingesta-programada.md)        | Worker programado de ingesta IMAP                        |
+| [ADR-013](docs/adr/0013-extractor-campos-etiquetados.md)     | Extractor de campos etiquetados (RF-03)                  |
+| [ADR-014](docs/adr/0014-clasificacion-automatica.md)         | Clasificación automática conservadora (RF-07)            |
+| [ADR-015](docs/adr/0015-tablero-informes.md)                 | Tablero e informes de cumplimiento (RF-27 a RF-29)       |
+| [ADR-016](docs/adr/0016-migracion-historico-hoja-calculo.md) | Migración del histórico de la hoja de cálculo (RF-32)    |
+| [ADR-017](docs/adr/0017-pruebas-de-carga-rnf05.md)           | Pruebas de carga RNF-05 (bandeja < 2 s con 10.000 casos) |
 
 ## Seguridad
 
@@ -224,7 +226,7 @@ Los tokens de los PNG están aplicados en `client/src/app/theme.ts` y `client/sr
 1. Cerrar con Discol y jurídico las decisiones de la sección 9 de la revisión (plazos, festivos, alertas, cierre/reapertura) y cargar el calendario oficial de festivos —ya puede cargarse desde Administración → Catálogos → Festivos (sin cambios de código), pero el calendario oficial aún no está validado—.
 2. Operar la ingesta IMAP con buzones reales de prueba: el worker programado ya está implementado y es opt-in (`IMAP_WORKER_ENABLED=true`); falta activarlo con un buzón de ensayo y cerrar límites y corpus anonimizado.
 3. Probar el envío SMTP contra un servidor real (Mailpit/DreamHost de ensayo) y cargar los textos oficiales de plantillas de respuesta validados por Discol/Jurídico (el mecanismo RF-19 ya está implementado).
-4. Añadir pruebas de integración contra MariaDB y E2E de los flujos principales.
+4. Añadir respaldos diarios de BD + `data/uploads` con restauración probada (RNF-06) y repetir la prueba de carga en el servidor destino (MariaDB 11.4/Docker).
 5. Ejecutar `docker compose up --build` en un equipo con Docker y verificar la migración real.
 
 ## Documentación
