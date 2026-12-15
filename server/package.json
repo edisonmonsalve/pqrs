@@ -18,6 +18,7 @@
     "db:extract-mail-fields": "tsx src/infra/db/extract-mail-fields.ts",
     "db:auto-classify-pending": "tsx src/infra/db/auto-classify-pending.ts",
     "db:import-history": "tsx src/infra/db/import-spreadsheet-history.ts",
+    "db:load-test": "tsx src/infra/db/load-test.ts",
     "db:seed": "tsx src/infra/db/seed.ts",
     "db:studio": "drizzle-kit studio"
   },

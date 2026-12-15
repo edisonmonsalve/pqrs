@@ -40,6 +40,8 @@
     "db:auto-classify-pending": "npm run db:auto-classify-pending -w @pqr/server",
     "predb:import-history": "npm run build -w @pqr/shared",
     "db:import-history": "npm run db:import-history -w @pqr/server",
+    "predb:load-test": "npm run build -w @pqr/shared",
+    "db:load-test": "npm run db:load-test -w @pqr/server",
     "predb:seed": "npm run build -w @pqr/shared",
     "db:seed": "npm run db:seed -w @pqr/server",
     "db:studio": "npm run db:studio -w @pqr/server"
