@@ -24,6 +24,7 @@ import {
   type CaseResponseDto,
   type CaseRisk,
   type CaseStatus,
+  type MailFieldKey,
   type ResponseTemplateDto,
   type ResponseTemplateVariables,
   type TransitionCaseInput,
@@ -50,6 +51,16 @@ const RISK_COLORS: Record<CaseRisk, string> = {
 type ThreadItem =
   | { kind: 'INBOUND'; key: string; date: string; email: CaseEmailDto }
   | { kind: 'OUTBOUND'; key: string; date: string; response: CaseResponseDto };
+
+const MAIL_FIELD_ITEMS: Array<{ key: MailFieldKey; label: string; span?: number }> = [
+  { key: 'poliza', label: 'Póliza' },
+  { key: 'documento', label: 'Documento' },
+  { key: 'nombre', label: 'Nombre completo' },
+  { key: 'correo', label: 'Correo electrónico' },
+  { key: 'telefono', label: 'Teléfono' },
+  { key: 'direccion', label: 'Dirección' },
+  { key: 'descripcion', label: 'Descripción de la solicitud', span: 2 },
+];
 
 const STATUS_COLORS: Record<CaseStatus, string> = {
   RADICADA: 'blue',
@@ -234,6 +245,10 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
       asunto: current.subject,
       fecha: current.receivedAt.slice(0, 10),
       fechaLimite: current.deadlineAt?.slice(0, 10) ?? '',
+      poliza: current.mailFields?.poliza ?? '',
+      documento: current.mailFields?.documento ?? '',
+      telefono: current.mailFields?.telefono ?? '',
+      direccion: current.mailFields?.direccion ?? '',
     };
     const subject = renderResponseTemplateText(template.subject, variables).trim();
     const body = renderResponseTemplateText(template.body, variables).trim();
@@ -359,6 +374,28 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
             </Descriptions.Item>
             <Descriptions.Item label="Radicado">{detail.radicado ?? '—'}</Descriptions.Item>
           </Descriptions>
+
+          {detail.mailFields ? (
+            <>
+              <Typography.Title level={5} style={{ marginTop: 20 }}>
+                Datos extraídos del correo
+              </Typography.Title>
+              <Typography.Text type="secondary">
+                Campos etiquetados detectados en el mensaje que originó el caso (RF-03). Los campos
+                vacíos se marcan como faltantes.
+              </Typography.Text>
+              <Descriptions bordered size="small" column={2} style={{ marginTop: 12 }}>
+                {MAIL_FIELD_ITEMS.map((item) => {
+                  const value = detail.mailFields?.[item.key];
+                  return (
+                    <Descriptions.Item key={item.key} label={item.label} span={item.span}>
+                      {value ? value : <Tag color="warning">Faltante</Tag>}
+                    </Descriptions.Item>
+                  );
+                })}
+              </Descriptions>
+            </>
+          ) : null}
 
           <Typography.Title level={5} style={{ marginTop: 20 }}>
             {detail.subject}
