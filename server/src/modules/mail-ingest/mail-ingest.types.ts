@@ -36,6 +36,7 @@ export interface MailSource {
 export interface AttachmentStorage {
   save(storageKey: string, content: Buffer): Promise<void>;
   read(storageKey: string): Promise<Buffer>;
+  remove(storageKey: string): Promise<void>;
 }
 
 export interface MailboxRecord {
@@ -62,7 +63,7 @@ export interface NewIngestedCaseData {
   to: string[];
   cc: string[];
   text: string | null;
-  html: string | null;
+  bodyHtmlPath: string | null;
   rawPath: string | null;
   attachments: Array<{
     id: string;
@@ -79,7 +80,7 @@ export interface NewIngestedCaseData {
 
 export interface MailIngestRepository {
   ensureMailbox(email: string): Promise<MailboxRecord>;
-  messageExists(mailboxId: string, messageIdHash: string): Promise<boolean>;
+  messageExists(mailboxId: string, messageIdHash: string, fingerprint: string): Promise<boolean>;
   findCaseIdByAnyMessageId(messageIds: string[]): Promise<string | null>;
   createIngestedCase(data: NewIngestedCaseData): Promise<string>;
   attachEmailToCase(data: NewIngestedCaseData): Promise<void>;

@@ -171,6 +171,16 @@ export function createCaseRouter(deps: CaseRouterDeps): Router {
     }),
   );
 
+  router.get(
+    '/:id/emails/:emailId/html',
+    deps.requirePermission('cases:read'),
+    asyncHandler(async (req, res) => {
+      const caseId = idSchema.parse(req.params.id);
+      const emailId = idSchema.parse(req.params.emailId);
+      res.json({ data: await service.emailHtml(caseId, emailId) });
+    }),
+  );
+
   router.post(
     '/:id/notes',
     deps.requirePermission('cases:note'),

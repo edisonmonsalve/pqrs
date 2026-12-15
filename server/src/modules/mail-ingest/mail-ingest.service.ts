@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthUser } from '@pqr/shared';
 import type { Clock } from '../../infra/clock.js';
+import { isDuplicateEntryError } from '../../infra/db/errors.js';
 import { conflict } from '../../infra/http/errors.js';
 import type { AuditContext, AuditWriter } from '../audit/audit.types.js';
 import { sha256Hex } from './mail-parser.js';
@@ -112,6 +113,10 @@ export class MailIngestService {
     return result;
   }
 
+  private async cleanupFiles(storageKeys: string[]): Promise<void> {
+    await Promise.allSettled(storageKeys.map((storageKey) => this.storage.remove(storageKey)));
+  }
+
   private async ingestMessage(
     message: ParsedInboundEmail,
     mailboxId: string,
@@ -123,12 +128,12 @@ export class MailIngestService {
         message.fromEmail,
         (message.dateHeader ?? message.internalDate)?.toISOString() ?? '',
         message.subject ?? '',
-        message.text ?? '',
+        message.text ?? message.html ?? '',
       ].join('|'),
     );
     const messageIdHash = sha256Hex(message.messageId ?? fingerprint);
 
-    if (await this.repository.messageExists(mailboxId, messageIdHash)) {
+    if (await this.repository.messageExists(mailboxId, messageIdHash, fingerprint)) {
       return 'duplicate';
     }
 
@@ -144,62 +149,85 @@ export class MailIngestService {
       : null;
 
     const caseId = existingCaseId ?? randomUUID();
+    const emailId = randomUUID();
     const subject = message.subject?.trim() ? message.subject.trim() : '(Sin asunto)';
     const receivedAt =
       validDateOrNull(message.internalDate) ??
       validDateOrNull(message.dateHeader) ??
       this.clock.now();
     const dateHeader = validDateOrNull(message.dateHeader) ?? receivedAt;
+    const html = message.html?.length ? message.html : null;
 
-    // Crudo .eml y adjuntos se escriben antes de la transacción (ADR-007).
-    const rawPath = `${caseId}/raw.eml`;
-    await this.storage.save(rawPath, message.raw);
+    // El crudo .eml, el HTML y los adjuntos se escriben antes de la
+    // transacción (ADR-007) y se limpian si la transacción falla. Cada correo
+    // usa su propio nombre para que una respuesta del hilo no pise al original.
+    const rawPath = `${caseId}/${emailId}.eml`;
+    const bodyHtmlPath = html ? `${caseId}/${emailId}.html` : null;
+    const writtenKeys: string[] = [];
+    const attachments: Parameters<MailIngestRepository['createIngestedCase']>[0]['attachments'] =
+      [];
 
-    const attachments = [];
-    for (const attachment of message.attachments) {
-      const storageKey = `${caseId}/${randomUUID()}${safeExtension(attachment.filename)}`;
-      await this.storage.save(storageKey, attachment.content);
-      attachments.push({
-        id: randomUUID(),
-        filename: attachment.filename.slice(0, 255),
-        contentType: attachment.contentType.slice(0, 120),
-        sizeBytes: attachment.content.length,
-        storageKey,
-        sha256: sha256Hex(attachment.content),
-      });
+    try {
+      writtenKeys.push(rawPath);
+      await this.storage.save(rawPath, message.raw);
+
+      if (html && bodyHtmlPath) {
+        writtenKeys.push(bodyHtmlPath);
+        await this.storage.save(bodyHtmlPath, Buffer.from(html, 'utf8'));
+      }
+
+      for (const attachment of message.attachments) {
+        const storageKey = `${caseId}/${randomUUID()}${safeExtension(attachment.filename)}`;
+        writtenKeys.push(storageKey);
+        await this.storage.save(storageKey, attachment.content);
+        attachments.push({
+          id: randomUUID(),
+          filename: attachment.filename.slice(0, 255),
+          contentType: attachment.contentType.slice(0, 120),
+          sizeBytes: attachment.content.length,
+          storageKey,
+          sha256: sha256Hex(attachment.content),
+        });
+      }
+
+      const data: Parameters<MailIngestRepository['createIngestedCase']>[0] = {
+        emailId,
+        caseId,
+        mailboxId,
+        subject: subject.slice(0, 500),
+        senderEmail: message.fromEmail.slice(0, 254),
+        senderName: message.fromName?.slice(0, 160) ?? null,
+        receivedAt,
+        dateHeader,
+        messageId: message.messageId?.slice(0, 998) ?? null,
+        messageIdHash,
+        fingerprint,
+        inReplyTo: message.inReplyTo?.slice(0, 998) ?? null,
+        references: message.references,
+        to: message.to,
+        cc: message.cc,
+        text: message.text,
+        bodyHtmlPath,
+        rawPath,
+        attachments,
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        context,
+      };
+
+      if (existingCaseId) {
+        await this.repository.attachEmailToCase(data);
+        return 'attached';
+      }
+
+      await this.repository.createIngestedCase(data);
+      return 'created';
+    } catch (error) {
+      await this.cleanupFiles(writtenKeys);
+      if (isDuplicateEntryError(error)) {
+        return 'duplicate';
+      }
+      throw error;
     }
-
-    const data: Parameters<MailIngestRepository['createIngestedCase']>[0] = {
-      emailId: randomUUID(),
-      caseId,
-      mailboxId,
-      subject: subject.slice(0, 500),
-      senderEmail: message.fromEmail.slice(0, 254),
-      senderName: message.fromName?.slice(0, 160) ?? null,
-      receivedAt,
-      dateHeader,
-      messageId: message.messageId?.slice(0, 998) ?? null,
-      messageIdHash,
-      fingerprint,
-      inReplyTo: message.inReplyTo?.slice(0, 998) ?? null,
-      references: message.references,
-      to: message.to,
-      cc: message.cc,
-      text: message.text,
-      html: message.html,
-      rawPath,
-      attachments,
-      actorUserId: actor.id,
-      actorRole: actor.role,
-      context,
-    };
-
-    if (existingCaseId) {
-      await this.repository.attachEmailToCase(data);
-      return 'attached';
-    }
-
-    await this.repository.createIngestedCase(data);
-    return 'created';
   }
 }

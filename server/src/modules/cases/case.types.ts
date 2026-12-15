@@ -70,7 +70,7 @@ export interface CaseEmailRecord {
   cc: string[];
   subject: string;
   bodyText: string | null;
-  bodyHtml: string | null;
+  hasHtml: boolean;
   messageId: string | null;
   inReplyTo: string | null;
   sentAt: Date | null;
@@ -278,6 +278,7 @@ export interface CaseRepository {
     attachmentId: string,
   ): Promise<StoredCaseFile | null>;
   findRawEmail(caseId: string, emailId: string): Promise<StoredCaseFile | null>;
+  findEmailHtmlPath(caseId: string, emailId: string): Promise<{ storageKey: string | null } | null>;
   countSentResponses(caseId: string): Promise<number>;
   listOpenCases(): Promise<CaseRecord[]>;
   createAlertIfAbsent(data: CreateAlertData): Promise<boolean>;

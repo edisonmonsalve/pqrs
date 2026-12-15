@@ -251,7 +251,7 @@ export class CaseService {
         cc: email.cc,
         subject: email.subject,
         bodyText: email.bodyText,
-        bodyHtml: email.bodyHtml,
+        hasHtml: email.hasHtml,
         messageId: email.messageId,
         inReplyTo: email.inReplyTo,
         sentAt: email.sentAt?.toISOString() ?? null,
@@ -291,6 +291,25 @@ export class CaseService {
       contentType: file.contentType,
       content: await this.files.read(file.storageKey),
     };
+  }
+
+  async emailHtml(caseId: string, emailId: string): Promise<{ html: string | null }> {
+    const email = await this.cases.findEmailHtmlPath(caseId, emailId);
+    if (!email) {
+      throw notFound('Correo no encontrado');
+    }
+    if (!email.storageKey) {
+      return { html: null };
+    }
+    try {
+      const content = await this.files.read(email.storageKey);
+      return { html: content.toString('utf8') };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') {
+        throw notFound('Contenido HTML del correo no disponible');
+      }
+      throw error;
+    }
   }
 
   async create(input: CreateCaseInput, actor: AuthUser, context: AuditContext): Promise<CaseDto> {

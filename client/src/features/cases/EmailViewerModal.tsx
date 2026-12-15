@@ -1,8 +1,19 @@
 import { DownloadOutlined, PaperClipOutlined } from '@ant-design/icons';
 import type { CaseEmailDto } from '@pqr/shared';
-import { App as AntdApp, Button, Descriptions, Modal, Space, Tabs, Tag, Typography } from 'antd';
+import {
+  App as AntdApp,
+  Button,
+  Descriptions,
+  Modal,
+  Space,
+  Spin,
+  Tabs,
+  Tag,
+  Typography,
+} from 'antd';
 import DOMPurify from 'dompurify';
-import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
 import { casesApi } from '../../shared/api/cases.api';
 import { ApiError } from '../../shared/api/http';
 import { formatBytes, formatDateTime } from '../../shared/utils/format';
@@ -15,11 +26,24 @@ interface EmailViewerModalProps {
 
 export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalProps) {
   const { message } = AntdApp.useApp();
+  const [activeTabState, setActiveTabState] = useState<{
+    emailId: string;
+    tab: 'text' | 'html';
+  } | null>(null);
+  const activeTab =
+    activeTabState && activeTabState.emailId === email?.id ? activeTabState.tab : 'text';
 
-  const sanitizedHtml = useMemo(
-    () => (email?.bodyHtml ? DOMPurify.sanitize(email.bodyHtml) : ''),
-    [email?.bodyHtml],
-  );
+  // El HTML puede pesar varios MB (imágenes embebidas). Se guarda como archivo
+  // y solo se descarga cuando el usuario abre la pestaña HTML.
+  const htmlQuery = useQuery({
+    queryKey: ['case-email-html', caseId, email?.id],
+    queryFn: () => casesApi.emailHtml(caseId as string, email?.id as string),
+    enabled: Boolean(caseId && email?.id && email.hasHtml && activeTab === 'html'),
+    staleTime: 5 * 60_000,
+  });
+
+  const bodyHtml = htmlQuery.data?.data.html ?? null;
+  const sanitizedHtml = useMemo(() => (bodyHtml ? DOMPurify.sanitize(bodyHtml) : ''), [bodyHtml]);
 
   const handleDownloadError = (caught: unknown) => {
     message.error(caught instanceof ApiError ? caught.message : 'No se pudo descargar el archivo');
@@ -71,6 +95,12 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
           </Descriptions>
 
           <Tabs
+            activeKey={activeTab}
+            onChange={(key) => {
+              if (email) {
+                setActiveTabState({ emailId: email.id, tab: key as 'text' | 'html' });
+              }
+            }}
             items={[
               {
                 key: 'text',
@@ -84,7 +114,19 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
               {
                 key: 'html',
                 label: 'HTML',
-                children: sanitizedHtml ? (
+                children: !email.hasHtml ? (
+                  <Typography.Text type="secondary">
+                    Este correo no trae versión HTML.
+                  </Typography.Text>
+                ) : htmlQuery.isError ? (
+                  <Typography.Text type="danger">
+                    No se pudo cargar la versión HTML del correo.
+                  </Typography.Text>
+                ) : !htmlQuery.data ? (
+                  <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}>
+                    <Spin />
+                  </div>
+                ) : sanitizedHtml ? (
                   <iframe
                     title="Contenido HTML del correo"
                     sandbox=""

@@ -1,0 +1,1 @@
+ALTER TABLE `email_messages` ADD `body_html_path` varchar(512);

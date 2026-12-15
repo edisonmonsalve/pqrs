@@ -442,7 +442,7 @@ export class DrizzleCaseRepository implements CaseRepository {
         ccJson: emailMessages.ccJson,
         subject: emailMessages.subject,
         bodyText: emailMessages.bodyText,
-        bodyHtml: emailMessages.bodyHtml,
+        bodyHtmlPath: emailMessages.bodyHtmlPath,
         messageId: emailMessages.messageId,
         inReplyTo: emailMessages.inReplyTo,
         sentAt: emailMessages.sentAt,
@@ -494,7 +494,7 @@ export class DrizzleCaseRepository implements CaseRepository {
         cc: Array.isArray(row.ccJson) ? (row.ccJson as string[]) : [],
         subject: row.subject,
         bodyText: row.bodyText,
-        bodyHtml: row.bodyHtml,
+        hasHtml: Boolean(row.bodyHtmlPath),
         messageId: row.messageId,
         inReplyTo: row.inReplyTo,
         sentAt: row.sentAt,
@@ -538,6 +538,18 @@ export class DrizzleCaseRepository implements CaseRepository {
     const rawPath = rows[0]?.rawPath;
     if (!rawPath) return null;
     return { filename: 'correo-original.eml', contentType: 'message/rfc822', storageKey: rawPath };
+  }
+
+  async findEmailHtmlPath(
+    caseId: string,
+    emailId: string,
+  ): Promise<{ storageKey: string | null } | null> {
+    const rows = await this.db
+      .select({ storageKey: emailMessages.bodyHtmlPath })
+      .from(emailMessages)
+      .where(and(eq(emailMessages.id, emailId), eq(emailMessages.caseId, caseId)))
+      .limit(1);
+    return rows[0] ?? null;
   }
 
   async listOpenCases(): Promise<CaseRecord[]> {

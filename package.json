@@ -32,6 +32,7 @@
     "db:generate": "npm run build -w @pqr/shared && npm run db:generate -w @pqr/server",
     "predb:migrate": "npm run build -w @pqr/shared",
     "db:migrate": "npm run db:migrate -w @pqr/server",
+    "db:externalize-email-html": "npm run db:externalize-email-html -w @pqr/server",
     "predb:seed": "npm run build -w @pqr/shared",
     "db:seed": "npm run db:seed -w @pqr/server",
     "db:studio": "npm run db:studio -w @pqr/server"

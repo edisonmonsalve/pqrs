@@ -76,18 +76,25 @@ class FakeRepository implements MailIngestRepository {
     lastUid: 0,
   };
   readonly existingHashes = new Set<string>();
+  readonly existingFingerprints = new Set<string>();
   readonly created: NewIngestedCaseData[] = [];
   cursor: { uidValidity: number; lastUid: number } | null = null;
+  createError: unknown = null;
 
   async ensureMailbox(): Promise<MailboxRecord> {
     return this.mailbox;
   }
 
-  async messageExists(_mailboxId: string, messageIdHash: string): Promise<boolean> {
-    return this.existingHashes.has(messageIdHash);
+  async messageExists(
+    _mailboxId: string,
+    messageIdHash: string,
+    fingerprint: string,
+  ): Promise<boolean> {
+    return this.existingHashes.has(messageIdHash) || this.existingFingerprints.has(fingerprint);
   }
 
   async createIngestedCase(data: NewIngestedCaseData): Promise<string> {
+    if (this.createError) throw this.createError;
     this.created.push(data);
     return data.caseId;
   }
@@ -122,6 +129,9 @@ class FakeStorage implements AttachmentStorage {
     if (!content) throw new Error('Archivo no encontrado en la prueba');
     return content;
   }
+  async remove(storageKey: string): Promise<void> {
+    this.files.delete(storageKey);
+  }
 }
 
 class FakeAudit implements AuditWriter {
@@ -153,6 +163,7 @@ describe('MailIngestService', () => {
       uid: 102,
       messageId: 'new-1@example.com',
       subject: 'Con adjunto',
+      html: '<p>Factura adjunta</p>',
       attachments: [
         {
           filename: 'factura.pdf',
@@ -180,9 +191,84 @@ describe('MailIngestService', () => {
     expect(repository.created[0]?.attachments[0]?.filename).toBe('factura.pdf');
     expect(repository.created[0]?.attachments[0]?.sha256).toBe(sha256Hex(Buffer.from('pdf-bytes')));
     expect(repository.cursor).toEqual({ uidValidity: 12345, lastUid: 103 });
-    // Raw .eml de cada creado + adjunto = 3 archivos guardados.
-    expect(storage.files.size).toBe(3);
+    // El HTML queda fuera de la BD: se guarda como archivo referenciado por ruta.
+    const first = repository.created[0];
+    expect(first?.bodyHtmlPath).toBe(`${first?.caseId}/${first?.emailId}.html`);
+    expect(first?.rawPath).toBe(`${first?.caseId}/${first?.emailId}.eml`);
+    expect(first?.bodyHtmlPath).toContain('.html');
+    expect(storage.files.get(first?.bodyHtmlPath ?? '')?.toString()).toBe('<p>Factura adjunta</p>');
+    // Raw .eml + HTML + adjunto del creado con HTML + raw .eml del plano = 4 archivos.
+    expect(storage.files.size).toBe(4);
     expect(audit.events.at(-1)?.action).toBe('EMAIL_INGEST_RUN');
+  });
+
+  it('skips duplicates by content fingerprint even when the Message-ID differs', async () => {
+    const repeated = makeMessage({ uid: 105, messageId: 'reenvio@example.com' });
+    const fingerprint = sha256Hex(
+      [
+        repeated.fromEmail,
+        (repeated.dateHeader ?? repeated.internalDate)?.toISOString() ?? '',
+        repeated.subject ?? '',
+        repeated.text ?? repeated.html ?? '',
+      ].join('|'),
+    );
+    const { service, repository, storage } = makeService([repeated]);
+    repository.existingFingerprints.add(fingerprint);
+
+    const result = await service.run(actor, {});
+
+    expect(result).toMatchObject({ scanned: 1, created: 0, duplicates: 1, failed: 0 });
+    expect(repository.created).toHaveLength(0);
+    expect(storage.files.size).toBe(0);
+  });
+
+  it('treats a unique-constraint race as duplicate and cleans up already written files', async () => {
+    const message = makeMessage({
+      uid: 106,
+      messageId: 'race@example.com',
+      html: '<p>Duplicado concurrente</p>',
+      attachments: [
+        {
+          filename: 'nota.txt',
+          contentType: 'text/plain',
+          content: Buffer.from('nota'),
+        },
+      ],
+    });
+    const { service, repository, storage } = makeService([message]);
+    repository.createError = Object.assign(new Error('Duplicate entry'), {
+      code: 'ER_DUP_ENTRY',
+    });
+
+    const result = await service.run(actor, {});
+
+    expect(result).toMatchObject({ scanned: 1, created: 0, duplicates: 1, failed: 0 });
+    expect(storage.files.size).toBe(0);
+    expect(repository.cursor).toEqual({ uidValidity: 12345, lastUid: 106 });
+  });
+
+  it('cleans up stored files and does not advance the cursor when the transaction fails', async () => {
+    const message = makeMessage({
+      uid: 107,
+      messageId: 'fail@example.com',
+      html: '<p>No se guardará</p>',
+      attachments: [
+        {
+          filename: 'nota.txt',
+          contentType: 'text/plain',
+          content: Buffer.from('nota'),
+        },
+      ],
+    });
+    const { service, repository, storage } = makeService([message]);
+    repository.createError = new Error('conexión perdida');
+
+    const result = await service.run(actor, {});
+
+    expect(result).toMatchObject({ scanned: 1, created: 0, failed: 1 });
+    expect(result.lastUid).toBe(0);
+    expect(repository.cursor).toBeNull();
+    expect(storage.files.size).toBe(0);
   });
 
   it('respects the per-run message limit and reports hasMore', async () => {
@@ -215,7 +301,10 @@ describe('MailIngestService', () => {
     expect(result).toMatchObject({ scanned: 1, created: 0, attached: 1, duplicates: 0 });
     expect(repository.created).toHaveLength(0);
     expect(repository.attached).toHaveLength(1);
-    expect(repository.attached[0]?.caseId).toBe(EXISTING_CASE_ID);
+    const attached = repository.attached[0];
+    expect(attached?.caseId).toBe(EXISTING_CASE_ID);
+    expect(attached?.rawPath).toBe(`${EXISTING_CASE_ID}/${attached?.emailId}.eml`);
+    expect(storage.files.has(`${EXISTING_CASE_ID}/raw.eml`)).toBe(false);
     expect([...storage.files.keys()].every((key) => key.startsWith(`${EXISTING_CASE_ID}/`))).toBe(
       true,
     );

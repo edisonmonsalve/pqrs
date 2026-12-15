@@ -1,5 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Database } from '../../infra/db/client.js';
@@ -19,21 +19,80 @@ import type {
 } from './mail-ingest.types.js';
 
 export class FsAttachmentStorage implements AttachmentStorage {
-  constructor(private readonly baseDir: string) {}
+  private readonly baseDir: string;
+
+  constructor(baseDir: string) {
+    this.baseDir = resolve(baseDir);
+  }
+
+  private pathFor(storageKey: string): string {
+    const target = resolve(this.baseDir, storageKey);
+    const relativePath = relative(this.baseDir, target);
+    // storageKey proviene de la BD (generado por el servidor); se confina a baseDir.
+    if (
+      !relativePath ||
+      relativePath === '..' ||
+      relativePath.startsWith(`..${sep}`) ||
+      isAbsolute(relativePath)
+    ) {
+      throw new Error('Ruta de archivo inválida');
+    }
+    return target;
+  }
 
   async save(storageKey: string, content: Buffer): Promise<void> {
-    const target = resolve(this.baseDir, storageKey);
+    const target = this.pathFor(storageKey);
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, content);
   }
 
   async read(storageKey: string): Promise<Buffer> {
-    const target = resolve(this.baseDir, storageKey);
-    // storageKey proviene de la BD (generado por el servidor); se confina a baseDir.
-    if (!target.startsWith(resolve(this.baseDir))) {
-      throw new Error('Ruta de archivo inválida');
-    }
-    return readFile(target);
+    return readFile(this.pathFor(storageKey));
+  }
+
+  async remove(storageKey: string): Promise<void> {
+    await rm(this.pathFor(storageKey), { force: true });
+  }
+}
+
+type MailIngestTransaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+async function insertEmailRows(
+  tx: MailIngestTransaction,
+  data: NewIngestedCaseData,
+): Promise<void> {
+  await tx.insert(emailMessages).values({
+    id: data.emailId,
+    caseId: data.caseId,
+    mailboxId: data.mailboxId,
+    direction: 'INBOUND',
+    messageId: data.messageId ?? `unknown-${data.messageIdHash}`,
+    messageIdHash: data.messageIdHash,
+    fingerprint: data.fingerprint,
+    inReplyTo: data.inReplyTo,
+    referencesHeader: data.references,
+    fromEmail: data.senderEmail,
+    fromName: data.senderName,
+    toJson: data.to,
+    ccJson: data.cc,
+    subject: data.subject,
+    sentAt: data.dateHeader,
+    receivedAt: data.receivedAt,
+    bodyText: data.text,
+    bodyHtmlPath: data.bodyHtmlPath,
+    rawPath: data.rawPath,
+  });
+
+  for (const attachment of data.attachments) {
+    await tx.insert(attachments).values({
+      id: attachment.id,
+      emailMessageId: data.emailId,
+      filename: attachment.filename,
+      contentType: attachment.contentType,
+      sizeBytes: attachment.sizeBytes,
+      storageKey: attachment.storageKey,
+      sha256: attachment.sha256,
+    });
   }
 }
 
@@ -63,12 +122,22 @@ export class DrizzleMailIngestRepository implements MailIngestRepository {
     return { id, email, uidValidity: 0, lastUid: 0 };
   }
 
-  async messageExists(mailboxId: string, messageIdHash: string): Promise<boolean> {
+  async messageExists(
+    mailboxId: string,
+    messageIdHash: string,
+    fingerprint: string,
+  ): Promise<boolean> {
     const rows = await this.db
       .select({ id: emailMessages.id })
       .from(emailMessages)
       .where(
-        and(eq(emailMessages.mailboxId, mailboxId), eq(emailMessages.messageIdHash, messageIdHash)),
+        and(
+          eq(emailMessages.mailboxId, mailboxId),
+          or(
+            eq(emailMessages.messageIdHash, messageIdHash),
+            eq(emailMessages.fingerprint, fingerprint),
+          ),
+        ),
       )
       .limit(1);
     return rows.length > 0;
@@ -96,40 +165,7 @@ export class DrizzleMailIngestRepository implements MailIngestRepository {
         threadRootHash: data.messageIdHash,
       });
 
-      const emailRowId = data.emailId;
-      await tx.insert(emailMessages).values({
-        id: emailRowId,
-        caseId: data.caseId,
-        mailboxId: data.mailboxId,
-        direction: 'INBOUND',
-        messageId: data.messageId ?? `unknown-${data.messageIdHash}`,
-        messageIdHash: data.messageIdHash,
-        fingerprint: data.fingerprint,
-        inReplyTo: data.inReplyTo,
-        referencesHeader: data.references,
-        fromEmail: data.senderEmail,
-        fromName: data.senderName,
-        toJson: data.to,
-        ccJson: data.cc,
-        subject: data.subject,
-        sentAt: data.dateHeader,
-        receivedAt: data.receivedAt,
-        bodyText: data.text,
-        bodyHtml: data.html,
-        rawPath: data.rawPath,
-      });
-
-      for (const attachment of data.attachments) {
-        await tx.insert(attachments).values({
-          id: attachment.id,
-          emailMessageId: emailRowId,
-          filename: attachment.filename,
-          contentType: attachment.contentType,
-          sizeBytes: attachment.sizeBytes,
-          storageKey: attachment.storageKey,
-          sha256: attachment.sha256,
-        });
-      }
+      await insertEmailRows(tx, data);
 
       await tx.insert(caseEvents).values({
         caseId: data.caseId,
@@ -188,39 +224,7 @@ export class DrizzleMailIngestRepository implements MailIngestRepository {
   /** Adjunta un correo entrante a un caso existente del mismo hilo. */
   async attachEmailToCase(data: NewIngestedCaseData): Promise<void> {
     await this.db.transaction(async (tx) => {
-      await tx.insert(emailMessages).values({
-        id: data.emailId,
-        caseId: data.caseId,
-        mailboxId: data.mailboxId,
-        direction: 'INBOUND',
-        messageId: data.messageId ?? `unknown-${data.messageIdHash}`,
-        messageIdHash: data.messageIdHash,
-        fingerprint: data.fingerprint,
-        inReplyTo: data.inReplyTo,
-        referencesHeader: data.references,
-        fromEmail: data.senderEmail,
-        fromName: data.senderName,
-        toJson: data.to,
-        ccJson: data.cc,
-        subject: data.subject,
-        sentAt: data.dateHeader,
-        receivedAt: data.receivedAt,
-        bodyText: data.text,
-        bodyHtml: data.html,
-        rawPath: data.rawPath,
-      });
-
-      for (const attachment of data.attachments) {
-        await tx.insert(attachments).values({
-          id: attachment.id,
-          emailMessageId: data.emailId,
-          filename: attachment.filename,
-          contentType: attachment.contentType,
-          sizeBytes: attachment.sizeBytes,
-          storageKey: attachment.storageKey,
-          sha256: attachment.sha256,
-        });
-      }
+      await insertEmailRows(tx, data);
 
       await tx
         .update(cases)

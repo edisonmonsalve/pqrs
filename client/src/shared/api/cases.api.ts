@@ -4,6 +4,7 @@ import type {
   AssignCaseInput,
   CaseDetailDto,
   CaseDto,
+  CaseEmailHtmlDto,
   CaseNoteDto,
   CaseResponseDto,
   CaseRisk,
@@ -114,6 +115,10 @@ export const casesApi = {
 
   downloadRawEmail(caseId: string, emailId: string, filename = 'correo-original.eml') {
     return apiDownload(`/cases/${caseId}/emails/${emailId}/raw`, filename);
+  },
+
+  emailHtml(caseId: string, emailId: string) {
+    return apiRequest<DataResponse<CaseEmailHtmlDto>>(`/cases/${caseId}/emails/${emailId}/html`);
   },
 
   assignableUsers() {

@@ -261,13 +261,17 @@ export interface CaseEmailDto {
   cc: string[];
   subject: string;
   bodyText: string | null;
-  bodyHtml: string | null;
+  hasHtml: boolean;
   messageId: string | null;
   inReplyTo: string | null;
   sentAt: string | null;
   receivedAt: string | null;
   attachmentCount: number;
   attachments: CaseAttachmentDto[];
+}
+
+export interface CaseEmailHtmlDto {
+  html: string | null;
 }
 
 export interface CaseDetailDto extends CaseDto {

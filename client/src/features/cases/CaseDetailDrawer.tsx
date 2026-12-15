@@ -220,7 +220,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
     cc: response.cc,
     subject: response.subject,
     bodyText: response.bodyText,
-    bodyHtml: null,
+    hasHtml: false,
     messageId: response.providerMessageId,
     inReplyTo: detail?.emails[0]?.messageId ?? null,
     sentAt: response.sentAt,

@@ -311,7 +311,9 @@ export const emailMessages = mysqlTable(
     sentAt: datetime('sent_at', { fsp: 3 }),
     receivedAt: datetime('received_at', { fsp: 3 }),
     bodyText: longtext('body_text'),
-    bodyHtml: longtext('body_html'),
+    // El HTML del correo se guarda como archivo en almacenamiento de blobs;
+    // en la base solo queda la clave relativa para no inflar tablas/respaldos.
+    bodyHtmlPath: varchar('body_html_path', { length: 512 }),
     rawPath: varchar('raw_path', { length: 512 }),
     createdAt: datetime('created_at', { fsp: 3 })
       .notNull()

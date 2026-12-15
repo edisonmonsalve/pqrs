@@ -15,6 +15,20 @@
       "when": 1797339565165,
       "tag": "0001_handy_titanium_man",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797340887475,
+      "tag": "0002_left_boomer",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1797340910920,
+      "tag": "0003_free_baron_strucker",
+      "breakpoints": true
     }
   ]
 }

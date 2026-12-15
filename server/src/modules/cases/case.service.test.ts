@@ -286,6 +286,16 @@ class FakeCases implements CaseRepository {
     return this.rawFiles.get(`${caseId}|${emailId}`) ?? null;
   }
 
+  readonly emailHtmlPaths = new Map<string, string>();
+
+  async findEmailHtmlPath(
+    caseId: string,
+    emailId: string,
+  ): Promise<{ storageKey: string | null } | null> {
+    const storageKey = this.emailHtmlPaths.get(`${caseId}|${emailId}`);
+    return storageKey === undefined ? null : { storageKey };
+  }
+
   async countSentResponses(): Promise<number> {
     return this.responses.filter((response) => response.status === 'SENT').length;
   }
@@ -414,6 +424,9 @@ class FakeFiles {
     const content = this.files.get(storageKey);
     if (!content) throw new Error('Archivo no encontrado en la prueba');
     return content;
+  }
+  async remove(storageKey: string): Promise<void> {
+    this.files.delete(storageKey);
   }
 }
 
@@ -721,6 +734,24 @@ describe('CaseService', () => {
     await expect(
       service.downloadAttachment(created.id, emailId, 'otra-cosa'),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('loads an email HTML body from storage on demand', async () => {
+    const { service, repository, files } = makeService();
+    const created = await createSampleCase(service);
+    const emailId = 'email-1';
+    repository.emailHtmlPaths.set(`${created.id}|${emailId}`, 'key-html');
+    files.files.set('key-html', Buffer.from('<p>Hola</p>', 'utf8'));
+
+    await expect(service.emailHtml(created.id, emailId)).resolves.toEqual({ html: '<p>Hola</p>' });
+    await expect(service.emailHtml(created.id, 'otro')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+
+    repository.emailHtmlPaths.set(`${created.id}|email-sin-html`, '');
+    await expect(service.emailHtml(created.id, 'email-sin-html')).resolves.toEqual({
+      html: null,
+    });
   });
 
   it('formats radicados with the configured template', () => {

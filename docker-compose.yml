@@ -48,6 +48,9 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads_data:/app/uploads
     command:
       - sh
       - -c
@@ -81,3 +84,4 @@ services:
 
 volumes:
   db_data:
+  uploads_data:

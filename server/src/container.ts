@@ -1,5 +1,5 @@
-import { basename, resolve } from 'node:path';
 import { env } from './config/env.js';
+import { resolveUploadBaseDir } from './config/storage.js';
 import { systemClock } from './infra/clock.js';
 import { checkDatabase, db } from './infra/db/client.js';
 import { SmtpMailer } from './infra/mail/mailer.js';
@@ -38,12 +38,7 @@ export function createContainer() {
 
   const userService = new UserService({ users, passwords, audit });
 
-  const cwd = process.cwd();
-  const uploadBaseDir = env.UPLOAD_DIR
-    ? resolve(env.UPLOAD_DIR)
-    : basename(cwd) === 'server'
-      ? resolve(cwd, '..', 'tmp', 'uploads')
-      : resolve(cwd, 'tmp', 'uploads');
+  const uploadBaseDir = resolveUploadBaseDir();
   const attachmentStorage = new FsAttachmentStorage(uploadBaseDir);
 
   const caseService = new CaseService({
