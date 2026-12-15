@@ -67,7 +67,7 @@ flowchart TB
 | `ingest`  | IMAP, `.eml`, deduplicación, asociación a hilos y cuarentena           | Diseñado, no implementado                                                                                            |
 | `terms`   | Clientes, tipos, plazos versionados, festivos y radicados              | Implementado (RF-12): API `/terms` y pantalla Administración → Catálogos; valores oficiales pendientes de validación |
 | `cases`   | Bandeja, detalle, asignación, transiciones, notas y reapertura         | Esquema creado, lógica pendiente                                                                                     |
-| `mail`    | Plantillas, borradores, aprobación, envío y reintentos                 | Esquema creado, lógica pendiente                                                                                     |
+| `mail`    | Plantillas, borradores, aprobación, envío y reintentos                 | Plantillas (RF-19), borradores y envío SMTP implementados; aprobación (RF-23) y reintentos automáticos pendientes    |
 | `reports` | Tablero, informe mensual y exportaciones                               | Pendiente de fórmulas                                                                                                |
 
 ### Reglas de dependencia
