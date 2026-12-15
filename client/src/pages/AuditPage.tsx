@@ -15,6 +15,7 @@ import {
   type TableProps,
 } from 'antd';
 import { useState } from 'react';
+import { BrandedEmpty } from '../components/BrandedEmpty';
 import { auditApi } from '../shared/api/audit.api';
 import { formatDateTime } from '../shared/utils/format';
 
@@ -203,6 +204,15 @@ export function AuditPage() {
           dataSource={auditQuery.data?.data ?? []}
           loading={auditQuery.isFetching}
           scroll={{ x: 860 }}
+          locale={{
+            emptyText: (
+              <BrandedEmpty
+                compact
+                title="Sin eventos"
+                description="Ningún evento coincide con los filtros actuales."
+              />
+            ),
+          }}
           expandable={{
             expandedRowRender: (record) => (
               <div>

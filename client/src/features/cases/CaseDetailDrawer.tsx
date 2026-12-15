@@ -43,7 +43,7 @@ import { useAuth } from '../../app/AuthProvider';
 import { EmailViewerModal } from './EmailViewerModal';
 import { casesApi } from '../../shared/api/cases.api';
 import { ApiError } from '../../shared/api/http';
-import { formatBytes, formatDateTime } from '../../shared/utils/format';
+import { deadlineCountdown, formatBytes, formatDateTime } from '../../shared/utils/format';
 
 interface CaseDetailDrawerProps {
   caseId: string | null;
@@ -377,6 +377,11 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
       })
     : [];
 
+  const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const heroCountdown = detail ? deadlineCountdown(detail.deadlineAt) : null;
+
   return (
     <Drawer
       title="Detalle del caso"
@@ -385,6 +390,28 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
       width={640}
       loading={detailQuery.isLoading}
       destroyOnHidden
+      footer={
+        detail ? (
+          <div className="drawer-actions">
+            <span
+              className={`drawer-actions__countdown${heroCountdown?.overdue ? ' drawer-actions__countdown--overdue' : ''}`}
+              aria-live="polite"
+            >
+              {heroCountdown?.text ?? 'Sin plazo calculado'}
+            </span>
+            <Space>
+              {canAssign && !isClosedStatus(detail.status) ? (
+                <Button onClick={() => scrollToSection('case-section-assign')}>Asignar</Button>
+              ) : null}
+              {hasPermission('cases:reply') && detail.status !== 'CERRADA' ? (
+                <Button type="primary" onClick={() => scrollToSection('case-section-reply')}>
+                  Responder
+                </Button>
+              ) : null}
+            </Space>
+          </div>
+        ) : undefined
+      }
     >
       {detailQuery.isError ? (
         <Empty description="No se pudo cargar el detalle del caso" />
@@ -534,7 +561,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
           ) : null}
 
           {canAssign && !isClosedStatus(detail.status) ? (
-            <>
+            <div id="case-section-assign">
               <Divider />
               <Typography.Title level={5}>Asignar responsable</Typography.Title>
               <Space.Compact style={{ width: '100%' }}>
@@ -567,7 +594,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
                 onChange={(event) => setAssignReason(event.target.value)}
                 maxLength={500}
               />
-            </>
+            </div>
           ) : null}
 
           {canTransition && nextStatuses.length > 0 ? (
@@ -759,132 +786,138 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
           )}
 
           {hasPermission('cases:reply') && detail.status !== 'CERRADA' ? (
-            <Space direction="vertical" style={{ width: '100%', marginTop: 12 }}>
-              <Select
-                allowClear
-                placeholder="Usar plantilla de respuesta (opcional)"
-                value={selectedTemplateId}
-                loading={templatesQuery.isFetching}
-                onChange={(value) => handleTemplateChange(value)}
-                options={(templatesQuery.data?.data ?? []).map((template) => ({
-                  value: template.id,
-                  label: template.name,
-                }))}
-              />
-              {appliedTemplate ? (
-                <Typography.Text type="secondary">
-                  Plantilla aplicada: {appliedTemplate.name}. Si editas el asunto o el texto, el
-                  borrador se guardará como respuesta libre.
-                </Typography.Text>
-              ) : null}
-              <Input
-                placeholder={`Asunto (predeterminado: Re: ${detail.subject})`}
-                value={responseSubject}
-                onChange={(event) => {
-                  setResponseSubject(event.target.value);
-                  detachTemplateIfEdited(event.target.value, responseBody);
-                }}
-              />
-              <Input
-                placeholder={`Destinatarios separados por coma (predeterminado: ${detail.senderEmail})`}
-                value={responseRecipients}
-                onChange={(event) => setResponseRecipients(event.target.value)}
-              />
-              <Input
-                placeholder="CC (opcional, separados por coma)"
-                value={responseCc}
-                onChange={(event) => setResponseCc(event.target.value)}
-              />
-              {(detail.emails ?? []).some((email) => email.attachments.length > 0) ? (
-                <div>
-                  <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 6 }}>
-                    <PaperClipOutlined /> Adjuntar archivos del hilo (opcional)
+            <div id="case-section-reply">
+              <Space direction="vertical" style={{ width: '100%', marginTop: 12 }}>
+                <Select
+                  allowClear
+                  placeholder="Usar plantilla de respuesta (opcional)"
+                  value={selectedTemplateId}
+                  loading={templatesQuery.isFetching}
+                  onChange={(value) => handleTemplateChange(value)}
+                  options={(templatesQuery.data?.data ?? []).map((template) => ({
+                    value: template.id,
+                    label: template.name,
+                  }))}
+                />
+                {appliedTemplate ? (
+                  <Typography.Text type="secondary">
+                    Plantilla aplicada: {appliedTemplate.name}. Si editas el asunto o el texto, el
+                    borrador se guardará como respuesta libre.
                   </Typography.Text>
-                  <Checkbox.Group
-                    value={selectedAttachmentKeys}
-                    onChange={(values) => setSelectedAttachmentKeys(values.map(String))}
-                  >
-                    <Space direction="vertical">
-                      {(detail.emails ?? []).flatMap((email) =>
-                        email.attachments.map((attachment) => (
-                          <Checkbox
-                            key={`${email.id}|${attachment.id}`}
-                            value={`${email.id}|${attachment.id}`}
-                          >
-                            {attachment.filename}
-                          </Checkbox>
-                        )),
-                      )}
-                    </Space>
-                  </Checkbox.Group>
-                </div>
-              ) : null}
-              <div>
-                <Upload
-                  multiple
-                  showUploadList={false}
-                  customRequest={async (options) => {
-                    try {
-                      const response = await casesApi.uploadResponseAttachment(
-                        detail.id,
-                        options.file as File,
-                      );
-                      setUploadedRefs((current) => [...current, response.data]);
-                      options.onSuccess?.(response.data as never);
-                    } catch (caught) {
-                      options.onError?.(
-                        caught instanceof Error ? caught : new Error('No se pudo subir el archivo'),
-                      );
-                      message.error(
-                        caught instanceof ApiError ? caught.message : 'No se pudo subir el archivo',
-                      );
-                    }
-                  }}
-                >
-                  <Button icon={<UploadOutlined />}>Adjuntar archivo nuevo</Button>
-                </Upload>
-                {uploadedRefs.length > 0 ? (
-                  <Space wrap style={{ marginTop: 8 }}>
-                    {uploadedRefs.map((upload) => (
-                      <Tag
-                        key={upload.storageKey}
-                        closable
-                        onClose={() =>
-                          setUploadedRefs((current) =>
-                            current.filter((entry) => entry.storageKey !== upload.storageKey),
-                          )
-                        }
-                      >
-                        {upload.filename} ({formatBytes(upload.sizeBytes)})
-                      </Tag>
-                    ))}
-                  </Space>
                 ) : null}
-                <Typography.Text type="secondary" style={{ display: 'block', marginTop: 4 }}>
-                  Máx. 10 MB por archivo. Se guardan como blobs y viajan con el envío.
+                <Input
+                  placeholder={`Asunto (predeterminado: Re: ${detail.subject})`}
+                  value={responseSubject}
+                  onChange={(event) => {
+                    setResponseSubject(event.target.value);
+                    detachTemplateIfEdited(event.target.value, responseBody);
+                  }}
+                />
+                <Input
+                  placeholder={`Destinatarios separados por coma (predeterminado: ${detail.senderEmail})`}
+                  value={responseRecipients}
+                  onChange={(event) => setResponseRecipients(event.target.value)}
+                />
+                <Input
+                  placeholder="CC (opcional, separados por coma)"
+                  value={responseCc}
+                  onChange={(event) => setResponseCc(event.target.value)}
+                />
+                {(detail.emails ?? []).some((email) => email.attachments.length > 0) ? (
+                  <div>
+                    <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 6 }}>
+                      <PaperClipOutlined /> Adjuntar archivos del hilo (opcional)
+                    </Typography.Text>
+                    <Checkbox.Group
+                      value={selectedAttachmentKeys}
+                      onChange={(values) => setSelectedAttachmentKeys(values.map(String))}
+                    >
+                      <Space direction="vertical">
+                        {(detail.emails ?? []).flatMap((email) =>
+                          email.attachments.map((attachment) => (
+                            <Checkbox
+                              key={`${email.id}|${attachment.id}`}
+                              value={`${email.id}|${attachment.id}`}
+                            >
+                              {attachment.filename}
+                            </Checkbox>
+                          )),
+                        )}
+                      </Space>
+                    </Checkbox.Group>
+                  </div>
+                ) : null}
+                <div>
+                  <Upload
+                    multiple
+                    showUploadList={false}
+                    customRequest={async (options) => {
+                      try {
+                        const response = await casesApi.uploadResponseAttachment(
+                          detail.id,
+                          options.file as File,
+                        );
+                        setUploadedRefs((current) => [...current, response.data]);
+                        options.onSuccess?.(response.data as never);
+                      } catch (caught) {
+                        options.onError?.(
+                          caught instanceof Error
+                            ? caught
+                            : new Error('No se pudo subir el archivo'),
+                        );
+                        message.error(
+                          caught instanceof ApiError
+                            ? caught.message
+                            : 'No se pudo subir el archivo',
+                        );
+                      }
+                    }}
+                  >
+                    <Button icon={<UploadOutlined />}>Adjuntar archivo nuevo</Button>
+                  </Upload>
+                  {uploadedRefs.length > 0 ? (
+                    <Space wrap style={{ marginTop: 8 }}>
+                      {uploadedRefs.map((upload) => (
+                        <Tag
+                          key={upload.storageKey}
+                          closable
+                          onClose={() =>
+                            setUploadedRefs((current) =>
+                              current.filter((entry) => entry.storageKey !== upload.storageKey),
+                            )
+                          }
+                        >
+                          {upload.filename} ({formatBytes(upload.sizeBytes)})
+                        </Tag>
+                      ))}
+                    </Space>
+                  ) : null}
+                  <Typography.Text type="secondary" style={{ display: 'block', marginTop: 4 }}>
+                    Máx. 10 MB por archivo. Se guardan como blobs y viajan con el envío.
+                  </Typography.Text>
+                </div>
+                <Input.TextArea
+                  rows={4}
+                  placeholder="Texto de la respuesta"
+                  value={responseBody}
+                  onChange={(event) => {
+                    setResponseBody(event.target.value);
+                    detachTemplateIfEdited(responseSubject, event.target.value);
+                  }}
+                />
+                <Button
+                  type="primary"
+                  disabled={!responseBody.trim()}
+                  loading={responseMutation.isPending}
+                  onClick={() => responseMutation.mutate()}
+                >
+                  Guardar borrador
+                </Button>
+                <Typography.Text type="secondary">
+                  El envío por SMTP se hace desde el botón Enviar de cada borrador.
                 </Typography.Text>
-              </div>
-              <Input.TextArea
-                rows={4}
-                placeholder="Texto de la respuesta"
-                value={responseBody}
-                onChange={(event) => {
-                  setResponseBody(event.target.value);
-                  detachTemplateIfEdited(responseSubject, event.target.value);
-                }}
-              />
-              <Button
-                type="primary"
-                disabled={!responseBody.trim()}
-                loading={responseMutation.isPending}
-                onClick={() => responseMutation.mutate()}
-              >
-                Guardar borrador
-              </Button>
-              <Typography.Text type="secondary">
-                El envío por SMTP se hace desde el botón Enviar de cada borrador.
-              </Typography.Text>
-            </Space>
+              </Space>
+            </div>
           ) : null}
 
           <Divider />

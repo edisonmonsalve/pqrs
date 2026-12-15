@@ -1990,6 +1990,60 @@ h5.ant-typography,
   border-color: rgba(94, 234, 212, 0.35);
 }
 
+/* Estado vacío ilustrado (ADR-034) */
+.branded-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 36px 24px;
+}
+
+.branded-empty--compact {
+  padding: 20px 16px;
+}
+
+.branded-empty__art {
+  width: 168px;
+  max-width: 70%;
+  height: auto;
+}
+
+.branded-empty--compact .branded-empty__art {
+  width: 120px;
+}
+
+/* Detalle del caso: hero pegajoso y barra de acciones (ADR-034) */
+.case-hero {
+  position: sticky;
+  top: -24px;
+  z-index: 6;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+}
+
+.drawer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.drawer-actions__countdown {
+  color: #5eead4;
+  font-family: 'Archivo', 'Inter', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.drawer-actions__countdown--overdue {
+  color: #f87171;
+}
+
+#case-section-assign,
+#case-section-reply {
+  scroll-margin-top: 150px;
+}
+
 /* Tarjetas de la bandeja: no leído, cuenta regresiva y marca por cliente (ADR-032) */
 .case-card--unread {
   border-color: rgba(45, 212, 191, 0.45) !important;

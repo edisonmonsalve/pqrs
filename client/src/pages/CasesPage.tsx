@@ -1,9 +1,11 @@
 import {
+  AppstoreOutlined,
   ArrowRightOutlined,
   ClockCircleOutlined,
   InboxOutlined,
   PlusOutlined,
   SearchOutlined,
+  UnorderedListOutlined,
   UserSwitchOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
@@ -18,13 +20,28 @@ import {
   type CaseStatus,
 } from '@pqr/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Alert, Button, DatePicker, Input, Select, Skeleton, Space, Tag, Typography } from 'antd';
+import {
+  Alert,
+  Avatar,
+  Button,
+  DatePicker,
+  Input,
+  Segmented,
+  Select,
+  Skeleton,
+  Space,
+  Table,
+  Tag,
+  Typography,
+  type TableProps,
+} from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/AuthProvider';
 import { CaseDetailDrawer } from '../features/cases/CaseDetailDrawer';
 import { CreateCaseModal } from '../features/cases/CreateCaseModal';
+import { BrandedEmpty } from '../components/BrandedEmpty';
 import { ClientBrand } from '../features/cases/ClientBrand';
 import { casesApi } from '../shared/api/cases.api';
 import { deadlineCountdown, formatDateTime, formatRelativeTime } from '../shared/utils/format';
@@ -259,6 +276,9 @@ export function CasesPage() {
   const [fromDate, setFromDate] = useState<string | undefined>(param('from'));
   const [toDate, setToDate] = useState<string | undefined>(param('to'));
   const [sort, setSort] = useState<CaseListSort>(validInitialSort);
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>(
+    param('view') === 'table' ? 'table' : 'cards',
+  );
 
   // Sincroniza los filtros a la URL sin crear entradas nuevas en el historial.
   useEffect(() => {
@@ -276,6 +296,7 @@ export function CasesPage() {
     if (fromDate) next.set('from', fromDate);
     if (toDate) next.set('to', toDate);
     if (sort !== 'recent') next.set('sort', sort);
+    if (viewMode === 'table') next.set('view', 'table');
     setSearchParams(next, { replace: true });
   }, [
     search,
@@ -291,6 +312,7 @@ export function CasesPage() {
     fromDate,
     toDate,
     sort,
+    viewMode,
     setSearchParams,
   ]);
   const [createOpen, setCreateOpen] = useState(false);
@@ -387,6 +409,127 @@ export function CasesPage() {
     queryKey: ['cases-overdue-count'],
     queryFn: () => casesApi.list({ page: 1, pageSize: 1, risk: 'OVERDUE' }),
   });
+
+  const tableColumns: TableProps<CaseDto>['columns'] = [
+    {
+      title: 'Radicado',
+      key: 'radicado',
+      width: 190,
+      render: (_, record) => (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          {record.isUnread ? (
+            <span className="case-card__unread-dot" role="img" aria-label="No leído" />
+          ) : null}
+          <span style={{ fontWeight: 700, color: '#F0FDF9' }}>
+            {record.radicado ?? 'Sin radicar'}
+          </span>
+          {record.isUnread ? <Tag color="cyan">Nuevo</Tag> : null}
+        </span>
+      ),
+    },
+    {
+      title: 'Cliente',
+      key: 'client',
+      width: 180,
+      render: (_, record) => <ClientBrand clientName={record.clientName} />,
+    },
+    {
+      title: 'Asunto / peticionario',
+      key: 'subject',
+      render: (_, record) => (
+        <div>
+          <div style={{ fontWeight: 600, color: '#F0FDF9' }}>{record.subject}</div>
+          <div style={{ color: '#8FB3AD', fontSize: 12 }}>
+            {record.senderName ? `${record.senderName} · ` : ''}
+            {record.senderEmail}
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: 'Estado',
+      key: 'status',
+      width: 150,
+      render: (_, record) => (
+        <Space wrap>
+          <Tag color={STATUS_COLORS[record.status]}>{CASE_STATUS_LABELS[record.status]}</Tag>
+          {record.classificationStatus === 'PENDING' ? (
+            <Tag color="warning">Por clasificar</Tag>
+          ) : null}
+        </Space>
+      ),
+    },
+    {
+      title: 'Riesgo',
+      key: 'risk',
+      width: 160,
+      render: (_, record) =>
+        record.risk ? (
+          <Tag color={RISK_COLORS[record.risk]}>{CASE_RISK_LABELS[record.risk]}</Tag>
+        ) : (
+          <span style={{ color: '#8FB3AD' }}>—</span>
+        ),
+    },
+    {
+      title: 'Responsable',
+      key: 'assignee',
+      width: 180,
+      render: (_, record) =>
+        record.assigneeName ? (
+          <Space>
+            <Avatar size="small" style={{ backgroundColor: '#0F766E' }}>
+              {initials(record.assigneeName)}
+            </Avatar>
+            <span>{record.assigneeName}</span>
+          </Space>
+        ) : (
+          <span style={{ color: '#8FB3AD' }}>Sin asignar</span>
+        ),
+    },
+    {
+      title: 'Recibido',
+      key: 'received',
+      width: 160,
+      render: (_, record) => (
+        <div>
+          <div>{formatRelativeTime(record.receivedAt)}</div>
+          <div style={{ color: '#8FB3AD', fontSize: 12 }}>{formatDateTime(record.receivedAt)}</div>
+        </div>
+      ),
+    },
+    {
+      title: 'Vencimiento',
+      key: 'deadline',
+      width: 190,
+      render: (_, record) => {
+        const countdown = deadlineCountdown(record.deadlineAt);
+        if (!countdown) return <span style={{ color: '#8FB3AD' }}>Sin plazo</span>;
+        return (
+          <div>
+            <div
+              className={`case-card__countdown${countdown.overdue ? ' case-card__countdown--overdue' : ''}`}
+              style={{ fontSize: 15 }}
+            >
+              {countdown.text}
+            </div>
+            <div style={{ color: '#8FB3AD', fontSize: 12 }}>
+              {formatDateTime(record.deadlineAt)}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      title: 'Acción',
+      key: 'action',
+      width: 110,
+      render: (_, record) => (
+        <Button type="primary" size="small" onClick={() => openDetail(record.id)}>
+          Ver detalle
+        </Button>
+      ),
+    },
+  ];
 
   const total = casesQuery.data?.meta.total ?? 0;
   const totalPages = casesQuery.data?.meta.totalPages ?? 1;
@@ -684,6 +827,29 @@ export function CasesPage() {
             }}
             options={[...SORT_OPTIONS]}
           />
+          <Segmented<'cards' | 'table'>
+            aria-label="Vista de la bandeja"
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              {
+                value: 'cards',
+                label: (
+                  <span>
+                    <AppstoreOutlined /> Tarjetas
+                  </span>
+                ),
+              },
+              {
+                value: 'table',
+                label: (
+                  <span>
+                    <UnorderedListOutlined /> Tabla
+                  </span>
+                ),
+              },
+            ]}
+          />
         </Space>
         {hasPermission('cases:create') ? (
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
@@ -848,19 +1014,36 @@ export function CasesPage() {
         </div>
       ) : (casesQuery.data?.data ?? []).length === 0 ? (
         <div className="empty-state">
-          <InboxOutlined className="empty-state__icon" aria-hidden="true" />
-          <Typography.Title level={4} style={{ margin: '12px 0 6px' }}>
-            Sin casos por aquí
-          </Typography.Title>
-          <Typography.Text type="secondary">
-            Ningún caso coincide con los filtros actuales.
-          </Typography.Text>
-          {hasActiveFilters ? (
-            <div style={{ marginTop: 14 }}>
-              <Button onClick={clearFilters}>Limpiar filtros</Button>
-            </div>
-          ) : null}
+          <BrandedEmpty
+            title="Sin casos por aquí"
+            description="Ningún caso coincide con los filtros actuales."
+            action={
+              hasActiveFilters ? <Button onClick={clearFilters}>Limpiar filtros</Button> : undefined
+            }
+          />
         </div>
+      ) : viewMode === 'table' ? (
+        <Table<CaseDto>
+          rowKey="id"
+          columns={tableColumns}
+          dataSource={casesQuery.data?.data ?? []}
+          loading={casesQuery.isFetching}
+          pagination={false}
+          scroll={{ x: 1180 }}
+          onRow={(record) => ({
+            onClick: () => openDetail(record.id),
+            style: { cursor: 'pointer' },
+          })}
+          locale={{
+            emptyText: (
+              <BrandedEmpty
+                compact
+                title="Sin casos"
+                description="Ningún caso coincide con los filtros actuales."
+              />
+            ),
+          }}
+        />
       ) : (
         <div style={{ opacity: casesQuery.isFetching ? 0.6 : 1 }}>
           {(casesQuery.data?.data ?? []).map((record) => (

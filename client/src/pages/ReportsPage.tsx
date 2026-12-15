@@ -18,6 +18,7 @@ import {
   defaultPeriod,
   type ReportPeriod,
 } from '../features/reports/PeriodSelector';
+import { BrandedEmpty } from '../components/BrandedEmpty';
 import { downloadCsv } from '../features/reports/csv';
 import { ApiError } from '../shared/api/http';
 import { reportsApi } from '../shared/api/reports.api';
@@ -308,7 +309,15 @@ export function ReportsPage() {
               dataSource={summary.byClient}
               pagination={false}
               scroll={{ x: 900 }}
-              locale={{ emptyText: 'Sin casos en el período' }}
+              locale={{
+                emptyText: (
+                  <BrandedEmpty
+                    compact
+                    title="Sin casos"
+                    description="Ningún caso en el período."
+                  />
+                ),
+              }}
             />
           </Card>
 
@@ -337,7 +346,15 @@ export function ReportsPage() {
                 dataSource={summary.byType}
                 pagination={false}
                 scroll={{ x: 820 }}
-                locale={{ emptyText: 'Sin casos en el período' }}
+                locale={{
+                  emptyText: (
+                    <BrandedEmpty
+                      compact
+                      title="Sin casos"
+                      description="Ningún caso en el período."
+                    />
+                  ),
+                }}
               />
             </Card>
 
@@ -350,7 +367,15 @@ export function ReportsPage() {
                 columns={statusColumns}
                 dataSource={summary.byStatus}
                 pagination={false}
-                locale={{ emptyText: 'Sin casos en el período' }}
+                locale={{
+                  emptyText: (
+                    <BrandedEmpty
+                      compact
+                      title="Sin casos"
+                      description="Ningún caso en el período."
+                    />
+                  ),
+                }}
               />
               <Typography.Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
                 Alertas del período:{' '}
