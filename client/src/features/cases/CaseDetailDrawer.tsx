@@ -30,7 +30,7 @@ import {
   type TransitionCaseInput,
 } from '@pqr/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../app/AuthProvider';
 import { EmailViewerModal } from './EmailViewerModal';
 import { casesApi } from '../../shared/api/cases.api';
@@ -217,6 +217,31 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
     setSelectedTemplateId(undefined);
     setAppliedSnapshot(null);
   }, [caseId]);
+
+  // Precarga la sugerencia de clasificación automática (RF-07) en los
+  // selectores manuales, una sola vez por caso y solo si está pendiente.
+  const suggestionAppliedForRef = useRef<string | null>(null);
+  const suggestion = detailQuery.data?.data?.classificationSuggestion;
+  const suggestionCaseId = detailQuery.data?.data?.id;
+  useEffect(() => {
+    if (!suggestionCaseId || suggestionAppliedForRef.current === suggestionCaseId) return;
+    if (detailQuery.data?.data?.classificationStatus !== 'PENDING') return;
+    if (!suggestion) return;
+
+    const clients = clientsQuery.data?.data ?? [];
+    const types = typesQuery.data?.data ?? [];
+    if (clients.length === 0 || types.length === 0) return;
+
+    if (suggestion.clientCode) {
+      const match = clients.find((client) => client.code === suggestion.clientCode);
+      if (match) setClassifyClientId(match.id);
+    }
+    if (suggestion.pqrTypeCode) {
+      const match = types.find((type) => type.code === suggestion.pqrTypeCode);
+      if (match) setClassifyTypeId(match.id);
+    }
+    suggestionAppliedForRef.current = suggestionCaseId;
+  }, [suggestion, suggestionCaseId, clientsQuery.data, typesQuery.data, detailQuery.data]);
 
   function detachTemplateIfEdited(subject: string, body: string): void {
     if (!appliedSnapshot) return;
@@ -405,6 +430,23 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
             <>
               <Divider />
               <Typography.Title level={5}>Clasificar caso</Typography.Title>
+              {detail.classificationSuggestion?.clientCode ||
+              detail.classificationSuggestion?.pqrTypeCode ? (
+                <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+                  Sugerencia automática (RF-07):{' '}
+                  {detail.classificationSuggestion.clientCode
+                    ? `cliente ${detail.classificationSuggestion.clientCode}`
+                    : ''}
+                  {detail.classificationSuggestion.clientCode &&
+                  detail.classificationSuggestion.pqrTypeCode
+                    ? ' · '
+                    : ''}
+                  {detail.classificationSuggestion.pqrTypeCode
+                    ? `tipo ${detail.classificationSuggestion.pqrTypeCode}`
+                    : ''}{' '}
+                  — se precargó en los selectores; ajústala si no aplica.
+                </Typography.Text>
+              ) : null}
               <Space direction="vertical" style={{ width: '100%' }}>
                 <Select
                   style={{ width: '100%' }}
