@@ -1,4 +1,4 @@
-import type { CaseStatus, Role, StoredMailFields } from '@pqr/shared';
+import type { CaseStatus, ResponseAttachmentRef, Role, StoredMailFields } from '@pqr/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -425,6 +425,8 @@ export const caseResponses = mysqlTable(
     bodyHtml: longtext('body_html'),
     recipientsJson: json('recipients_json').notNull(),
     ccJson: json('cc_json'),
+    // Adjuntos salientes (archivos del hilo) a enviar con la respuesta.
+    attachmentsJson: json('attachments_json').$type<ResponseAttachmentRef[]>(),
     approvedById: char('approved_by_id', { length: 36 }).references(() => users.id, {
       onDelete: 'set null',
     }),

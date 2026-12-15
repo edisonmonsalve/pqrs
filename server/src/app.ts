@@ -8,6 +8,8 @@ import { errorHandler, notFoundHandler } from './infra/http/error-handler.js';
 import { globalRateLimiter, loginRateLimiter } from './infra/http/rate-limit.js';
 import { requestContext } from './infra/http/request-context.js';
 import { logger } from './infra/logger.js';
+import { createAuditRouter } from './modules/audit/audit.controller.js';
+import type { AuditReader } from './modules/audit/audit.reader.js';
 import { createAuthRouter } from './modules/auth/auth.controller.js';
 import {
   createRequireAuth,
@@ -35,6 +37,7 @@ export interface AppDependencies {
   termService: TermService;
   templateService: TemplateService;
   reportService: ReportService;
+  auditReader: AuditReader;
   mailIngestService: MailIngestService;
   checkDatabase: () => Promise<void>;
 }
@@ -104,6 +107,14 @@ export function createApp(deps: AppDependencies) {
       requireAuth,
       requirePermission,
       requireAnyPermission,
+    }),
+  );
+  api.use(
+    '/audit-events',
+    createAuditRouter({
+      auditReader: deps.auditReader,
+      requireAuth,
+      requirePermission,
     }),
   );
   api.use(

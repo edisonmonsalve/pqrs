@@ -1,0 +1,1 @@
+ALTER TABLE `case_responses` ADD `attachments_json` json;

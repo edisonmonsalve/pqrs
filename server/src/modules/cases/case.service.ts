@@ -54,6 +54,7 @@ import type {
   CaseRecord,
   CaseRepository,
   CaseResponseRecord,
+  ResponseAttachmentRef,
   ResponseTemplateRecord,
 } from './case.types.js';
 
@@ -103,6 +104,7 @@ function toResponseDto(response: CaseResponseRecord): CaseResponseDto {
     bodyText: response.bodyText,
     recipients: response.recipients,
     cc: response.cc,
+    attachments: response.attachments,
     sentAt: response.sentAt?.toISOString() ?? null,
     providerMessageId: response.providerMessageId,
     failureReason: response.failureReason,
@@ -691,6 +693,21 @@ export class CaseService {
       usedTemplate = template;
     }
 
+    // Adjuntos salientes: se reutilizan archivos del hilo del caso.
+    const attachments: ResponseAttachmentRef[] = [];
+    for (const ref of input.attachments ?? []) {
+      const file = await this.cases.findAttachment(current.id, ref.emailId, ref.attachmentId);
+      if (!file) {
+        throw validationError('Uno de los adjuntos seleccionados no existe en este caso');
+      }
+      attachments.push({
+        emailId: ref.emailId,
+        attachmentId: ref.attachmentId,
+        filename: file.filename,
+        contentType: file.contentType,
+      });
+    }
+
     const responseId = randomUUID();
     await this.cases.createResponseDraft({
       id: responseId,
@@ -701,6 +718,7 @@ export class CaseService {
       bodyText,
       recipients: input.recipients,
       cc: input.cc ?? [],
+      attachments,
       at: this.clock.now(),
       context,
     });
@@ -769,12 +787,26 @@ export class CaseService {
     const providerMessageId = `<${randomUUID()}@${this.mailer.messageIdDomain}>`;
 
     try {
+      const mailAttachments: Array<{ filename: string; contentType: string; content: Buffer }> = [];
+      for (const ref of response.attachments) {
+        const file = await this.cases.findAttachment(current.id, ref.emailId, ref.attachmentId);
+        if (!file) {
+          throw new Error(`Adjunto no disponible: ${ref.filename}`);
+        }
+        mailAttachments.push({
+          filename: ref.filename,
+          contentType: ref.contentType,
+          content: await this.files.read(file.storageKey),
+        });
+      }
+
       await this.mailer.send({
         messageId: providerMessageId,
         to: response.recipients,
         cc: response.cc,
         subject: response.subject,
         text: response.bodyText ?? '',
+        ...(mailAttachments.length > 0 ? { attachments: mailAttachments } : {}),
         ...(thread.lastMessageId ? { inReplyTo: thread.lastMessageId } : {}),
         ...(references.length > 0 ? { references } : {}),
       });

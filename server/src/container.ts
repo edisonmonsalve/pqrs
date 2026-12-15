@@ -6,6 +6,7 @@ import { SmtpMailer } from './infra/mail/mailer.js';
 import { Argon2PasswordHasher } from './infra/security/password.js';
 import { JwtTokenService } from './infra/security/tokens.js';
 import { DrizzleAuditWriter } from './modules/audit/audit.repository.js';
+import { DrizzleAuditReader } from './modules/audit/audit.reader.js';
 import { DrizzleRefreshTokenRepository } from './modules/auth/auth.repository.js';
 import { AuthService } from './modules/auth/auth.service.js';
 import { DrizzleCaseRepository } from './modules/cases/case.repository.js';
@@ -57,6 +58,7 @@ export function createContainer() {
     reports: new DrizzleReportRepository(db),
     clock: systemClock,
   });
+  const auditReader = new DrizzleAuditReader(db);
 
   const uploadBaseDir = resolveUploadBaseDir();
   const attachmentStorage = new FsAttachmentStorage(uploadBaseDir);
@@ -108,6 +110,7 @@ export function createContainer() {
     termService,
     templateService,
     reportService,
+    auditReader,
     mailIngestService,
     mailIngestWorker,
     checkDatabase,

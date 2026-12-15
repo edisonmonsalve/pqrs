@@ -227,6 +227,7 @@ class FakeCases implements CaseRepository {
       bodyText: data.bodyText,
       recipients: data.recipients,
       cc: data.cc,
+      attachments: data.attachments,
       sentAt: null,
       providerMessageId: null,
       failureReason: null,
@@ -720,6 +721,63 @@ describe('CaseService', () => {
       {},
     );
     expect(transitioned.status).toBe('RESPONDIDA');
+  });
+
+  it('sends thread attachments selected at draft creation (outgoing attachments)', async () => {
+    const { service, repository, mailer, files } = makeService();
+    const created = await createSampleCase(service);
+    const emailId = '11111111-1111-4111-8111-111111111111';
+    const attachmentId = '22222222-2222-4222-8222-222222222222';
+    repository.storedFiles.set(`${created.id}|${emailId}|${attachmentId}`, {
+      filename: 'soporte.pdf',
+      contentType: 'application/pdf',
+      storageKey: 'blobs/ab/test-blob',
+    });
+    files.files.set('blobs/ab/test-blob', Buffer.from('pdf-bytes'));
+
+    const draft = await service.createResponse(
+      created.id,
+      {
+        subject: 'Respuesta con soporte',
+        bodyText: 'Adjunto el soporte solicitado.',
+        recipients: ['ciudadano@example.com'],
+        attachments: [{ emailId, attachmentId }],
+      },
+      coordinator,
+      {},
+    );
+
+    expect(draft.attachments).toEqual([
+      { emailId, attachmentId, filename: 'soporte.pdf', contentType: 'application/pdf' },
+    ]);
+
+    await service.sendResponse(created.id, draft.id, coordinator, {});
+    expect(mailer.sent[0]?.attachments).toEqual([
+      {
+        filename: 'soporte.pdf',
+        contentType: 'application/pdf',
+        content: Buffer.from('pdf-bytes'),
+      },
+    ]);
+
+    await expect(
+      service.createResponse(
+        created.id,
+        {
+          subject: 'Adjunto inexistente',
+          bodyText: 'Texto.',
+          recipients: ['ciudadano@example.com'],
+          attachments: [
+            {
+              emailId: '99999999-9999-4999-8999-999999999999',
+              attachmentId: '99999999-9999-4999-8999-999999999999',
+            },
+          ],
+        },
+        coordinator,
+        {},
+      ),
+    ).rejects.toMatchObject({ status: 400, code: 'VALIDATION_ERROR' });
   });
 
   it('marks the response as FAILED and allows retrying after a delivery error', async () => {

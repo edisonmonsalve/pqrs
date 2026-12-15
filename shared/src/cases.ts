@@ -177,6 +177,16 @@ export const createCaseResponseSchema = z
     bodyText: z.string().trim().min(1).max(20000).optional(),
     recipients: z.array(emailSchema).min(1).max(20),
     cc: z.array(emailSchema).max(20).optional(),
+    // Adjuntos salientes reutilizando archivos del hilo del caso (ADR-020).
+    attachments: z
+      .array(
+        z.object({
+          emailId: z.string().uuid(),
+          attachmentId: z.string().uuid(),
+        }),
+      )
+      .max(10)
+      .optional(),
   })
   .superRefine((value, context) => {
     if (value.templateId) return;
@@ -254,6 +264,14 @@ export interface CaseAssignmentDto {
   unassignedAt: string | null;
 }
 
+/** Adjunto saliente resuelto (archivo del hilo que se envía con la respuesta). */
+export interface ResponseAttachmentRef {
+  emailId: string;
+  attachmentId: string;
+  filename: string;
+  contentType: string;
+}
+
 export interface CaseResponseDto {
   id: string;
   authorId: string;
@@ -263,6 +281,7 @@ export interface CaseResponseDto {
   bodyText: string | null;
   recipients: string[];
   cc: string[];
+  attachments: ResponseAttachmentRef[];
   sentAt: string | null;
   providerMessageId: string | null;
   failureReason: string | null;

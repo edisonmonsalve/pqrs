@@ -3,12 +3,13 @@ import type {
   CaseStatus,
   ClientDto,
   PqrTypeDto,
+  ResponseAttachmentRef,
   Role,
   StoredMailFields,
 } from '@pqr/shared';
 import type { AuditContext } from '../audit/audit.types.js';
 
-export type { ClientDto, PqrTypeDto, StoredMailFields };
+export type { ClientDto, PqrTypeDto, ResponseAttachmentRef, StoredMailFields };
 
 export interface CaseRecord {
   id: string;
@@ -147,6 +148,7 @@ export interface CaseResponseRecord {
   bodyText: string | null;
   recipients: string[];
   cc: string[];
+  attachments: ResponseAttachmentRef[];
   sentAt: Date | null;
   providerMessageId: string | null;
   failureReason: string | null;
@@ -168,6 +170,7 @@ export interface CreateCaseResponseData {
   bodyText: string;
   recipients: string[];
   cc: string[];
+  attachments: ResponseAttachmentRef[];
   at: Date;
   context: AuditContext;
 }

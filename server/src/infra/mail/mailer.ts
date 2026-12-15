@@ -7,6 +7,7 @@ export interface OutgoingMail {
   cc: string[];
   subject: string;
   text: string;
+  attachments?: Array<{ filename: string; contentType: string; content: Buffer }>;
   /** Message-ID del último correo del hilo, si existe. */
   inReplyTo?: string;
   /** Cadena del hilo (raíz y último mensaje), si existe. */
@@ -70,6 +71,7 @@ export class SmtpMailer implements Mailer {
       ...(mail.cc.length > 0 ? { cc: mail.cc } : {}),
       subject: mail.subject,
       text: mail.text,
+      ...(mail.attachments && mail.attachments.length > 0 ? { attachments: mail.attachments } : {}),
       messageId: mail.messageId,
       ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo } : {}),
       ...(mail.references && mail.references.length > 0 ? { references: mail.references } : {}),

@@ -6,6 +6,7 @@ import { unauthorized } from './infra/http/errors.js';
 import type { AuthService } from './modules/auth/auth.service.js';
 import type { CaseService } from './modules/cases/case.service.js';
 import type { MailIngestService } from './modules/mail-ingest/mail-ingest.service.js';
+import type { AuditReader } from './modules/audit/audit.reader.js';
 import type { ReportService } from './modules/reports/report.service.js';
 import type { TemplateService } from './modules/templates/template.service.js';
 import type { TermService } from './modules/terms/term.service.js';
@@ -33,6 +34,7 @@ function makeApp(
   termService: Partial<TermService> = {},
   templateService: Partial<TemplateService> = {},
   reportService: Partial<ReportService> = {},
+  auditReader: Partial<AuditReader> = {},
 ) {
   const authService = {
     authenticate: async () => {
@@ -50,6 +52,7 @@ function makeApp(
     termService: termService as TermService,
     templateService: templateService as TemplateService,
     reportService: reportService as ReportService,
+    auditReader: auditReader as AuditReader,
     mailIngestService: {} as MailIngestService,
     checkDatabase: async () => undefined,
   });
@@ -242,6 +245,51 @@ describe('HTTP app', () => {
       .set('Authorization', 'Bearer valid-token');
     expect(invalidPeriod.status).toBe(400);
     expect(invalidPeriod.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('protects the audit viewer and paginates events for auditors', async () => {
+    const forbiddenResponse = await request(makeApp(auxiliar))
+      .get('/api/v1/audit-events')
+      .set('Authorization', 'Bearer valid-token');
+    expect(forbiddenResponse.status).toBe(403);
+
+    const auditor: AuthUser = { ...admin, permissions: ['audit:read'] };
+    const response = await request(
+      makeApp(
+        auditor,
+        {},
+        {},
+        {},
+        {
+          list: async () => ({
+            items: [
+              {
+                id: 1,
+                actorUserId: admin.id,
+                actorName: 'Administrador',
+                actorRole: 'ADMINISTRADOR',
+                action: 'CASE_CLASSIFIED',
+                entityType: 'case',
+                entityId: 'case-1',
+                before: null,
+                after: { radicado: 'ACU-2026-000001' },
+                ip: null,
+                userAgent: null,
+                requestId: 'req-1',
+                occurredAt: '2026-01-15T12:00:00.000Z',
+              },
+            ],
+            total: 1,
+          }),
+        },
+      ),
+    )
+      .get('/api/v1/audit-events?page=1&pageSize=20')
+      .set('Authorization', 'Bearer valid-token');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data[0].action).toBe('CASE_CLASSIFIED');
+    expect(response.body.meta).toMatchObject({ total: 1, totalPages: 1 });
   });
 
   it('protects classification params administration', async () => {
