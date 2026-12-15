@@ -58,17 +58,17 @@ flowchart TB
 
 ## 4. Módulos del servidor
 
-| Módulo    | Responsabilidad                                                        | Estado V0                        |
-| --------- | ---------------------------------------------------------------------- | -------------------------------- |
-| `auth`    | Login, refresco rotativo, cierre de sesión, autenticación de acceso    | Implementado                     |
-| `users`   | Alta, edición, activación, roles y protección del último administrador | Implementado                     |
-| `audit`   | Escritura de eventos de seguridad y administración                     | Implementado (inserción)         |
-| `health`  | Liveness y readiness con verificación de base                          | Implementado                     |
-| `ingest`  | IMAP, `.eml`, deduplicación, asociación a hilos y cuarentena           | Diseñado, no implementado        |
-| `terms`   | Clientes, tipos, plazos versionados, festivos y radicados              | Esquema creado, lógica pendiente |
-| `cases`   | Bandeja, detalle, asignación, transiciones, notas y reapertura         | Esquema creado, lógica pendiente |
-| `mail`    | Plantillas, borradores, aprobación, envío y reintentos                 | Esquema creado, lógica pendiente |
-| `reports` | Tablero, informe mensual y exportaciones                               | Pendiente de fórmulas            |
+| Módulo    | Responsabilidad                                                        | Estado V0                                                                                                            |
+| --------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `auth`    | Login, refresco rotativo, cierre de sesión, autenticación de acceso    | Implementado                                                                                                         |
+| `users`   | Alta, edición, activación, roles y protección del último administrador | Implementado                                                                                                         |
+| `audit`   | Escritura de eventos de seguridad y administración                     | Implementado (inserción)                                                                                             |
+| `health`  | Liveness y readiness con verificación de base                          | Implementado                                                                                                         |
+| `ingest`  | IMAP, `.eml`, deduplicación, asociación a hilos y cuarentena           | Diseñado, no implementado                                                                                            |
+| `terms`   | Clientes, tipos, plazos versionados, festivos y radicados              | Implementado (RF-12): API `/terms` y pantalla Administración → Catálogos; valores oficiales pendientes de validación |
+| `cases`   | Bandeja, detalle, asignación, transiciones, notas y reapertura         | Esquema creado, lógica pendiente                                                                                     |
+| `mail`    | Plantillas, borradores, aprobación, envío y reintentos                 | Esquema creado, lógica pendiente                                                                                     |
+| `reports` | Tablero, informe mensual y exportaciones                               | Pendiente de fórmulas                                                                                                |
 
 ### Reglas de dependencia
 

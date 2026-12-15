@@ -6,7 +6,7 @@ El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/
 
 ## Estado actual
 
-**V0 — Fundaciones + V1 inicial (casos y bandeja).** La base técnica está montada y verificada con typecheck, lint, pruebas y build. Existe radicación manual de casos, bandeja con filtros y riesgo de vencimiento, asignación, máquina de estados, notas, respuesta por SMTP con hilo (borrador→envío), clasificación de pendientes y generación deduplicada de alertas, con plazos **provisionales** parametrizables (15 días hábiles, meta interna de 2). Informes todavía no están implementados.
+**V0 — Fundaciones + V1 inicial (casos y bandeja).** La base técnica está montada y verificada con typecheck, lint, pruebas y build. Existe radicación manual de casos, bandeja con filtros y riesgo de vencimiento, asignación, máquina de estados, notas, respuesta por SMTP con hilo (borrador→envío), clasificación de pendientes y generación deduplicada de alertas, con plazos **provisionales** parametrizables (15 días hábiles, meta interna de 2) y administración en pantalla de clientes, tipos de PQR, plazos SLA y festivos (RF-12). Informes todavía no están implementados.
 
 | Área                                                     | Estado                                                                                                                                                                                                                                                                               |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -16,6 +16,7 @@ El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/
 | Autenticación JWT corto + refresh rotativo en cookie     | Funcional y probado con dobles                                                                                                                                                                                                                                                       |
 | RBAC y permisos compartidos                              | Funcional; matriz pendiente de validar con Discol                                                                                                                                                                                                                                    |
 | Gestión de usuarios (RF-30/RF-31)                        | Funcional en API y pantalla React                                                                                                                                                                                                                                                    |
+| Catálogos, plazos SLA y festivos (RF-12)                 | Funcional en API (`/terms`) y en Administración → Catálogos; los valores oficiales (plazos por cliente/tipo y calendario de festivos) siguen pendientes de validación con Discol/Jurídico                                                                                            |
 | Login y layout protegido                                 | Funcional                                                                                                                                                                                                                                                                            |
 | Bandeja y detalle de casos                               | Funcional con datos reales (radicación, asignación, transiciones, notas, respuesta SMTP, clasificación, riesgo y alertas)                                                                                                                                                            |
 | Tablero e informes                                       | Pantallas informativas; lógica en V3                                                                                                                                                                                                                                                 |
@@ -169,6 +170,7 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 - Base `/api/v1`; salud en `/health`.
 - Sesión: `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`.
 - Usuarios: `GET /users`, `POST /users`, `PATCH /users/:id` con permiso `admin:users`.
+- Catálogos y plazos (RF-12): `GET/POST/PATCH /terms/clients`, `GET/POST/PATCH /terms/pqr-types`, `GET/POST/PATCH /terms/sla-rules` y `GET/POST/PATCH/DELETE /terms/holidays` (más `POST /terms/holidays/import`), con permisos `admin:clients`, `admin:types`, `admin:sla` y `admin:holidays`; pantalla **Administración → Catálogos**. Los listados administrativos incluyen inactivos; las referencias de casos (`GET /cases/clients`, `GET /cases/pqr-types`) siguen devolviendo solo activos.
 - Casos: `GET /cases`, `POST /cases` (radicación manual con radicado), `GET /cases/:id`, `POST /cases/:id/assign`, `POST /cases/:id/transition`, `POST /cases/:id/notes`, `POST /cases/:id/responses` (borrador) y `POST /cases/:id/responses/:responseId/send` (envío SMTP con hilo), `POST /cases/:id/classify`, `POST /cases/alerts/run`, `POST /cases/ingest-email`; referencias en `GET /cases/clients` y `GET /cases/pqr-types`.
 - Envío SMTP: requiere `SMTP_HOST` y `SMTP_FROM` (ver `.env.example`); sin configurar responde `409`, y un fallo de entrega deja la respuesta `FAILED` con motivo y responde `502 MAIL_DELIVERY_FAILED`.
 - Hilo entrante: al ingerir, las respuestas cuyo `In-Reply-To`/`References` coincide con un caso existente se adjuntan a ese caso (`EMAIL_RECEIVED`) en vez de crear uno nuevo; el detalle muestra los correos del hilo. `GET /cases/:id` expone `hasHtml` y el cuerpo HTML se obtiene bajo demanda en `GET /cases/:id/emails/:emailId/html`; el `.eml` original y los adjuntos se descargan desde sus rutas autenticadas.
@@ -188,6 +190,8 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 | [ADR-006](docs/adr/0006-auditoria-outbox.md)          | Auditoría de solo inserción y outbox         |
 | [ADR-007](docs/adr/0007-ingesta-correo.md)            | Ingesta IMAP idempotente (propuesta)         |
 | [ADR-008](docs/adr/0008-frontend-antd-tokens.md)      | React + Ant Design con tokens de los diseños |
+| [ADR-009](docs/adr/0009-html-imagenes-correo.md)      | HTML e imágenes de correo en blobs           |
+| [ADR-010](docs/adr/0010-catalogos-plazos-festivos.md) | Catálogos, plazos SLA y festivos (RF-12)     |
 
 ## Seguridad
 
@@ -204,7 +208,7 @@ Los tokens de los PNG están aplicados en `client/src/app/theme.ts` y `client/sr
 
 ## Próximos pasos
 
-1. Cerrar con Discol y jurídico las decisiones de la sección 9 de la revisión (plazos, festivos, alertas, cierre/reapertura) y cargar el calendario oficial de festivos.
+1. Cerrar con Discol y jurídico las decisiones de la sección 9 de la revisión (plazos, festivos, alertas, cierre/reapertura) y cargar el calendario oficial de festivos —ya puede cargarse desde Administración → Catálogos → Festivos (sin cambios de código), pero el calendario oficial aún no está validado—.
 2. Operar la ingesta IMAP con buzones reales de prueba (worker programado, límites y corpus anonimizado); hoy es disparo manual por endpoint.
 3. Probar el envío SMTP contra un servidor real (Mailpit/DreamHost de ensayo) y añadir plantillas de respuesta.
 4. Añadir pruebas de integración contra MariaDB y E2E de los flujos principales.
