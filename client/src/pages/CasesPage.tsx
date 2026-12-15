@@ -20,6 +20,7 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Alert, Button, Input, Select, Skeleton, Space, Tag, Typography } from 'antd';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/AuthProvider';
 import { CaseDetailDrawer } from '../features/cases/CaseDetailDrawer';
 import { CreateCaseModal } from '../features/cases/CreateCaseModal';
@@ -183,13 +184,22 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
 
 export function CasesPage() {
   const { hasPermission } = useAuth();
+  // Enlaces profundos desde el tablero: ?risk=OVERDUE · ?classificationStatus=PENDING
+  const [searchParams] = useSearchParams();
+  const initialRisk = searchParams.get('risk');
+  const validInitialRisk =
+    initialRisk === 'AT_RISK' || initialRisk === 'GOAL_BREACHED' || initialRisk === 'OVERDUE'
+      ? initialRisk
+      : undefined;
+  const initialPendingOnly = searchParams.get('classificationStatus') === 'PENDING';
+
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<CaseStatus | undefined>(undefined);
   const [clientId, setClientId] = useState<string | undefined>(undefined);
-  const [risk, setRisk] = useState<CaseRisk | undefined>(undefined);
-  const [pendingOnly, setPendingOnly] = useState(false);
+  const [risk, setRisk] = useState<CaseRisk | undefined>(validInitialRisk);
+  const [pendingOnly, setPendingOnly] = useState(initialPendingOnly);
   const [unassignedOnly, setUnassignedOnly] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
