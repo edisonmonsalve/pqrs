@@ -4,9 +4,10 @@ import {
   FileTextOutlined,
   InboxOutlined,
   LogoutOutlined,
+  SettingOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
-import { ROLE_LABELS } from '@pqr/shared';
+import { CATALOG_PERMISSIONS, ROLE_LABELS } from '@pqr/shared';
 import { App as AntdApp, Avatar, Button, Dropdown, Layout, type MenuProps } from 'antd';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../app/AuthProvider';
@@ -42,7 +43,10 @@ export function AppLayout() {
         ]
       : []),
     ...(hasPermission('admin:users')
-      ? [{ path: '/admin/usuarios', label: 'Administración', icon: <TeamOutlined /> }]
+      ? [{ path: '/admin/usuarios', label: 'Usuarios', icon: <TeamOutlined /> }]
+      : []),
+    ...(CATALOG_PERMISSIONS.some((permission) => hasPermission(permission))
+      ? [{ path: '/admin/catalogos', label: 'Catálogos', icon: <SettingOutlined /> }]
       : []),
   ];
 

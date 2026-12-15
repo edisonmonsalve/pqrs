@@ -1,7 +1,11 @@
+import { CATALOG_PERMISSIONS } from '@pqr/shared';
 import { lazy } from 'react';
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { ProtectedRoute } from './ProtectedRoute';
 
+const AdminCatalogsPage = lazy(async () => ({
+  default: (await import('../pages/AdminCatalogsPage')).AdminCatalogsPage,
+}));
 const AppLayout = lazy(async () => ({
   default: (await import('../layouts/AppLayout')).AppLayout,
 }));
@@ -60,6 +64,14 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute permission="admin:users">
             <UsersPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'admin/catalogos',
+        element: (
+          <ProtectedRoute anyPermission={CATALOG_PERMISSIONS}>
+            <AdminCatalogsPage />
           </ProtectedRoute>
         ),
       },

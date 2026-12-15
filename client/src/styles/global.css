@@ -369,6 +369,7 @@ h6,
 }
 
 .users-toolbar,
+.admin-toolbar,
 .cases-filters {
   display: flex;
   align-items: center;

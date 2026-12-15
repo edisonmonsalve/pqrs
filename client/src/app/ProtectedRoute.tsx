@@ -6,10 +6,11 @@ import { useAuth } from './AuthProvider';
 
 interface ProtectedRouteProps {
   permission?: Permission;
+  anyPermission?: readonly Permission[];
   children?: ReactNode;
 }
 
-export function ProtectedRoute({ permission, children }: ProtectedRouteProps) {
+export function ProtectedRoute({ permission, anyPermission, children }: ProtectedRouteProps) {
   const { status, hasPermission } = useAuth();
   const location = useLocation();
 
@@ -27,7 +28,11 @@ export function ProtectedRoute({ permission, children }: ProtectedRouteProps) {
     );
   }
 
-  if (permission && !hasPermission(permission)) {
+  const lacksPermission =
+    (permission !== undefined && !hasPermission(permission)) ||
+    (anyPermission !== undefined && !anyPermission.some((item) => hasPermission(item)));
+
+  if (lacksPermission) {
     return (
       <Result
         status="403"
