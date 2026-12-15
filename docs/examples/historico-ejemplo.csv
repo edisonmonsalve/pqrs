@@ -1,0 +1,5 @@
+fecha_recepcion,radicado,cliente,tipo,asunto,nombre_peticionario,correo_peticionario,estado,responsable,descripcion
+2025-01-15,HIST-2025-0001,ACU,pet,Revisión de factura de ejemplo,María Ejemplo,maria@ejemplo.com,Cerrada,,Caso sintético de ejemplo: no es un dato real.
+10/02/2025,,Cliente Inexistente,Queja,Problema sin cliente del catálogo,Pedro Ejemplo,pedro@ejemplo.com,En gestión,,Fila sintética sin resolver: debe quedar pendiente.
+2025-03-01,HIST-2025-0001,ACU,PET,Duplicado de radicado,Ana Ejemplo,ana@ejemplo.com,Radicada,,Fila sintética duplicada: el dry-run debe reportarla y omitirla.
+31/02/2025,,ACU,PET,Fecha imposible,Eva Ejemplo,eva@ejemplo.com,Radicada,,Fila sintética inválida: el dry-run debe reportar la fecha.

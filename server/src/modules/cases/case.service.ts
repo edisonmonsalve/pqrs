@@ -19,6 +19,7 @@ import {
   type CaseNoteDto,
   type CaseResponseDto,
   type CaseRisk,
+  type CaseStatus,
   type ClassifyCaseInput,
   type ClientDto,
   type CreateCaseInput,
@@ -51,6 +52,21 @@ import type {
 export interface ClassificationActor {
   id: string | null;
   role: Role | null;
+}
+
+/** Fila normalizada de la hoja histórica (RF-32) lista para importar. */
+export interface ImportMigratedCaseInput {
+  rowNumber: number;
+  status: CaseStatus;
+  clientId: string | null;
+  pqrTypeId: string | null;
+  assigneeId: string | null;
+  radicado: string | null;
+  subject: string;
+  senderEmail: string;
+  senderName: string | null;
+  receivedAt: Date;
+  description: string | null;
 }
 
 /**
@@ -919,6 +935,106 @@ export class CaseService {
     });
 
     return toCaseDto(updated, null);
+  }
+
+  /**
+   * Importa una fila del histórico de la hoja de cálculo (RF-32) como caso
+   * `MIGRATED`. Si trae cliente y tipo se clasifica calculando plazos con las
+   * reglas vigentes a la fecha de recepción; el radicado de la hoja se
+   * conserva si viene y no existe ya. Sin cliente/tipo queda pendiente con
+   * radicado solo si venía en la fila. El actor debe ser un usuario real
+   * (las notas/eventos lo referencian).
+   */
+  async importMigratedCase(
+    input: ImportMigratedCaseInput,
+    actor: { id: string; role: Role },
+    context: AuditContext,
+  ): Promise<CaseDto> {
+    if (input.radicado) {
+      const existing = await this.cases.findByRadicado(input.radicado);
+      if (existing) {
+        throw conflict(
+          `Ya existe un caso con el radicado ${input.radicado} (fila ${input.rowNumber})`,
+        );
+      }
+    }
+
+    let client: ClientDto | null = null;
+    let pqrType: PqrTypeDto | null = null;
+    if (input.clientId) {
+      client = await this.cases.findClientById(input.clientId);
+      if (!client) {
+        throw notFound(`Cliente no encontrado para la fila ${input.rowNumber}`);
+      }
+    }
+    if (input.pqrTypeId) {
+      pqrType = await this.cases.findPqrTypeById(input.pqrTypeId);
+      if (!pqrType) {
+        throw notFound(`Tipo de PQR no encontrado para la fila ${input.rowNumber}`);
+      }
+    }
+
+    const classified = Boolean(client && pqrType);
+    let radicado = input.radicado;
+    let deadlineAt: Date | null = null;
+    let internalGoalAt: Date | null = null;
+
+    if (classified && client && pqrType) {
+      const terms = await this.computeTerms(client, pqrType, input.receivedAt);
+      deadlineAt = terms.deadlineAt;
+      internalGoalAt = terms.internalGoalAt;
+      radicado = radicado ?? terms.radicado;
+    }
+
+    let created: CaseRecord;
+    try {
+      created = await this.cases.createMigratedCase({
+        id: randomUUID(),
+        rowNumber: input.rowNumber,
+        status: input.status,
+        clientId: client?.id ?? null,
+        pqrTypeId: pqrType?.id ?? null,
+        assigneeId: input.assigneeId,
+        radicado,
+        classificationStatus: classified ? 'CLASSIFIED' : 'PENDING',
+        subject: input.subject,
+        senderEmail: input.senderEmail,
+        senderName: input.senderName,
+        receivedAt: input.receivedAt,
+        deadlineAt,
+        internalGoalAt,
+        // La hoja no trae fecha de cierre confiable: se aproxima con la
+        // recepción para que un caso cerrado migrado sea coherente.
+        closedAt: input.status === 'CERRADA' ? input.receivedAt : null,
+        description: input.description,
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        context,
+      });
+    } catch (error) {
+      if (isDuplicateEntryError(error)) {
+        throw conflict(`Radicado duplicado al importar la fila ${input.rowNumber}`);
+      }
+      throw error;
+    }
+
+    await this.audit.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'CASE_MIGRATED_IMPORTED',
+      entityType: 'case',
+      entityId: created.id,
+      after: {
+        rowNumber: input.rowNumber,
+        radicado: created.radicado,
+        status: created.status,
+        classificationStatus: created.classificationStatus,
+        source: 'SPREADSHEET_IMPORT',
+      },
+      ...context,
+    });
+
+    return toCaseDto(created, null);
   }
 
   /**

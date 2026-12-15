@@ -212,6 +212,28 @@ export interface ClassifyCaseData {
   context: AuditContext;
 }
 
+export interface CreateMigratedCaseData {
+  id: string;
+  rowNumber: number;
+  status: CaseStatus;
+  clientId: string | null;
+  pqrTypeId: string | null;
+  assigneeId: string | null;
+  radicado: string | null;
+  classificationStatus: 'PENDING' | 'CLASSIFIED';
+  subject: string;
+  senderEmail: string;
+  senderName: string | null;
+  receivedAt: Date;
+  deadlineAt: Date | null;
+  internalGoalAt: Date | null;
+  closedAt: Date | null;
+  description: string | null;
+  actorUserId: string;
+  actorRole: Role;
+  context: AuditContext;
+}
+
 export interface ListCasesResult {
   items: CaseRecord[];
   total: number;
@@ -336,4 +358,6 @@ export interface CaseRepository {
     clientId: string | null,
     pqrTypeId: string | null,
   ): Promise<ResponseTemplateRecord[]>;
+  findByRadicado(radicado: string): Promise<{ id: string } | null>;
+  createMigratedCase(data: CreateMigratedCaseData): Promise<CaseRecord>;
 }

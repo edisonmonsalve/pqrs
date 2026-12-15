@@ -18,6 +18,7 @@ import type {
   CreateCaseData,
   CreateCaseResponseData,
   CreateClientData,
+  CreateMigratedCaseData,
   CreatePqrTypeData,
   ListCasesParams,
   ListCasesResult,
@@ -316,6 +317,52 @@ class FakeCases implements CaseRepository {
     record.internalGoalAt = data.internalGoalAt;
     record.version += 1;
     this.pushEvent(record.id, 'CLASSIFIED', data.actorUserId, data.at);
+    return record;
+  }
+
+  async findByRadicado(radicado: string): Promise<{ id: string } | null> {
+    const found = [...this.cases.values()].find((record) => record.radicado === radicado);
+    return found ? { id: found.id } : null;
+  }
+
+  async createMigratedCase(data: CreateMigratedCaseData): Promise<CaseRecord> {
+    const record: CaseRecord = {
+      id: data.id,
+      radicado: data.radicado,
+      clientId: data.clientId,
+      clientName: data.clientId ? (this.clients.get(data.clientId)?.name ?? null) : null,
+      pqrTypeId: data.pqrTypeId,
+      pqrTypeName: data.pqrTypeId ? (this.types.get(data.pqrTypeId)?.name ?? null) : null,
+      status: data.status,
+      classificationStatus: data.classificationStatus,
+      origin: 'MIGRATED',
+      assigneeId: data.assigneeId,
+      assigneeName: data.assigneeId ? (this.users.get(data.assigneeId)?.name ?? null) : null,
+      assigneeEmail: data.assigneeId ? (this.users.get(data.assigneeId)?.email ?? null) : null,
+      subject: data.subject,
+      senderEmail: data.senderEmail,
+      senderName: data.senderName,
+      receivedAt: data.receivedAt,
+      deadlineAt: data.deadlineAt,
+      internalGoalAt: data.internalGoalAt,
+      closedAt: data.closedAt,
+      reopenedAt: null,
+      mailFields: null,
+      version: 0,
+      createdAt: data.receivedAt,
+      updatedAt: data.receivedAt,
+    };
+    this.cases.set(record.id, record);
+    if (data.description) {
+      this.notes.push({
+        id: `note-${this.notes.length + 1}`,
+        authorId: data.actorUserId,
+        authorName: null,
+        body: data.description,
+        createdAt: data.receivedAt,
+      });
+    }
+    this.pushEvent(record.id, 'CREATED', data.actorUserId, data.receivedAt);
     return record;
   }
 
@@ -923,6 +970,88 @@ describe('CaseService', () => {
 
     expect(detail.classificationSuggestion.clientCode).toBe('ACU');
     expect(detail.classificationSuggestion.signals).toContain('dominio-remitente:acuacar.com');
+  });
+
+  it('imports a migrated spreadsheet row preserving its radicado (RF-32)', async () => {
+    const { service, repository, audit } = makeService();
+
+    const imported = await service.importMigratedCase(
+      {
+        rowNumber: 2,
+        status: 'CERRADA',
+        clientId: CLIENT_ID,
+        pqrTypeId: TYPE_ID,
+        assigneeId: null,
+        radicado: 'HIST-2025-0042',
+        subject: 'Caso histórico de ejemplo',
+        senderEmail: 'ciudadano@example.com',
+        senderName: 'Ciudadano Ejemplo',
+        receivedAt: new Date('2025-06-02T15:00:00.000Z'),
+        description: 'Descripción que venía en la hoja.',
+      },
+      { id: ACTOR_ID, role: 'ADMINISTRADOR' },
+      { requestId: 'import-test' },
+    );
+
+    expect(imported.radicado).toBe('HIST-2025-0042');
+    expect(imported.classificationStatus).toBe('CLASSIFIED');
+    expect(imported.status).toBe('CERRADA');
+    expect(imported.deadlineAt).not.toBeNull();
+    expect(imported.origin).toBe('MIGRATED');
+
+    const stored = repository.cases.get(imported.id);
+    expect(stored?.origin).toBe('MIGRATED');
+    expect(stored?.closedAt?.toISOString()).toBe('2025-06-02T15:00:00.000Z');
+    expect(repository.notes.at(-1)?.body).toBe('Descripción que venía en la hoja.');
+    expect(audit.events.at(-1)?.action).toBe('CASE_MIGRATED_IMPORTED');
+
+    // Mismo radicado: conflicto de duplicado.
+    await expect(
+      service.importMigratedCase(
+        {
+          rowNumber: 3,
+          status: 'RADICADA',
+          clientId: CLIENT_ID,
+          pqrTypeId: TYPE_ID,
+          assigneeId: null,
+          radicado: 'HIST-2025-0042',
+          subject: 'Duplicado',
+          senderEmail: 'otro@example.com',
+          senderName: null,
+          receivedAt: new Date('2025-06-03T15:00:00.000Z'),
+          description: null,
+        },
+        { id: ACTOR_ID, role: 'ADMINISTRADOR' },
+        {},
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('imports unclassified rows as pending without radicado or deadlines', async () => {
+    const { service, repository } = makeService();
+
+    const imported = await service.importMigratedCase(
+      {
+        rowNumber: 5,
+        status: 'RADICADA',
+        clientId: null,
+        pqrTypeId: null,
+        assigneeId: null,
+        radicado: null,
+        subject: 'Fila sin clasificar',
+        senderEmail: 'sin-datos@example.com',
+        senderName: null,
+        receivedAt: new Date('2025-07-01T15:00:00.000Z'),
+        description: null,
+      },
+      { id: ACTOR_ID, role: 'ADMINISTRADOR' },
+      {},
+    );
+
+    expect(imported.classificationStatus).toBe('PENDING');
+    expect(imported.radicado).toBeNull();
+    expect(imported.deadlineAt).toBeNull();
+    expect(repository.cases.get(imported.id)?.origin).toBe('MIGRATED');
   });
 
   it('generates alerts once per threshold (deduplicated)', async () => {

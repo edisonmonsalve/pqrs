@@ -53,6 +53,7 @@ import type {
   CreateAlertData,
   CreateCaseResponseData,
   CreateClientData,
+  CreateMigratedCaseData,
   CreatePqrTypeData,
   ListCasesParams,
   ListCasesResult,
@@ -267,6 +268,73 @@ export class DrizzleCaseRepository implements CaseRepository {
     const created = await this.findById(data.id);
     if (!created) {
       throw new Error('No se pudo recuperar el caso recién creado');
+    }
+    return created;
+  }
+
+  async findByRadicado(radicado: string): Promise<{ id: string } | null> {
+    const rows = await this.db
+      .select({ id: cases.id })
+      .from(cases)
+      .where(eq(cases.radicado, radicado))
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
+  async createMigratedCase(data: CreateMigratedCaseData): Promise<CaseRecord> {
+    await this.db.transaction(async (tx) => {
+      await tx.insert(cases).values({
+        id: data.id,
+        radicado: data.radicado,
+        clientId: data.clientId,
+        pqrTypeId: data.pqrTypeId,
+        assigneeId: data.assigneeId,
+        status: data.status,
+        classificationStatus: data.classificationStatus,
+        origin: 'MIGRATED',
+        subject: data.subject,
+        senderEmail: data.senderEmail,
+        senderName: data.senderName,
+        receivedAt: data.receivedAt,
+        dateHeader: data.receivedAt,
+        deadlineAt: data.deadlineAt,
+        internalGoalAt: data.internalGoalAt,
+        closedAt: data.closedAt,
+      });
+
+      if (data.description) {
+        await tx.insert(caseNotes).values({
+          id: randomUUID(),
+          caseId: data.id,
+          authorId: data.actorUserId,
+          body: data.description,
+        });
+      }
+
+      await tx.insert(caseEvents).values({
+        caseId: data.id,
+        eventType: 'CREATED',
+        actorUserId: data.actorUserId,
+        actorRole: data.actorRole,
+        occurredAt: data.receivedAt,
+        afterJson: {
+          source: 'SPREADSHEET_IMPORT',
+          rowNumber: data.rowNumber,
+          radicado: data.radicado,
+          status: data.status,
+          clientId: data.clientId,
+          pqrTypeId: data.pqrTypeId,
+          classificationStatus: data.classificationStatus,
+        },
+        ip: data.context.ip ?? null,
+        userAgent: data.context.userAgent ?? null,
+        requestId: data.context.requestId ?? null,
+      });
+    });
+
+    const created = await this.findById(data.id);
+    if (!created) {
+      throw new Error('No se pudo recuperar el caso migrado recién creado');
     }
     return created;
   }
