@@ -2339,7 +2339,8 @@ h5.ant-typography,
 
 .case-card__watermark {
   position: absolute;
-  left: 42%;
+  /* Centrado sobre el área principal: la tarjeta descuenta la columna lateral (~250px). */
+  left: calc(50% - 125px);
   top: 50%;
   transform: translate(-50%, -50%) rotate(-8deg);
   opacity: 0.12;
@@ -2348,6 +2349,16 @@ h5.ant-typography,
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.case-card__chips {
+  align-items: center;
+}
+
+.case-card__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .case-card__chip {

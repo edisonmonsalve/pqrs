@@ -53,9 +53,10 @@ interface ClientBrandProps {
   showLabel?: boolean;
 }
 
-/** Chip de marca del cliente: logo oficial en tile blanco (o icono si no hay logo/falla). */
+/** Chip de marca del cliente: logo oficial en tile blanco (o icono si no hay logo/falla). Sin cliente identificado no renderiza nada (en blanco). */
 export function ClientBrand({ clientName, clientCode, showLabel = true }: ClientBrandProps) {
   const [imgError, setImgError] = useState(false);
+  if (!clientName && !clientCode) return null;
   const key =
     clientBrandKeyFor(clientCode ?? clientName) === 'generic'
       ? clientBrandKeyFor(clientName)

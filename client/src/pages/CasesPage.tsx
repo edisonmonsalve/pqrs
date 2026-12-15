@@ -42,12 +42,7 @@ import { useAuth } from '../app/AuthProvider';
 import { CaseDetailDrawer } from '../features/cases/CaseDetailDrawer';
 import { CreateCaseModal } from '../features/cases/CreateCaseModal';
 import { BrandedEmpty } from '../components/BrandedEmpty';
-import {
-  CLIENT_LOGO_SOURCES,
-  ClientBrand,
-  ClientBrandIcon,
-  clientBrandKeyFor,
-} from '../features/cases/ClientBrand';
+import { CLIENT_LOGO_SOURCES, ClientBrand, clientBrandKeyFor } from '../features/cases/ClientBrand';
 import { casesApi } from '../shared/api/cases.api';
 import { deadlineCountdown, formatDateTime, formatRelativeTime } from '../shared/utils/format';
 
@@ -110,8 +105,11 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
       className={`case-card ${riskClass(record)}${record.isUnread ? ' case-card--unread' : ''}`}
     >
       <span className={`case-card__rail case-card__rail--${brandKey}`} aria-hidden="true" />
-      <span className={`case-card__watermark case-card__watermark--${brandKey}`} aria-hidden="true">
-        {brandKey !== 'generic' ? (
+      {brandKey !== 'generic' ? (
+        <span
+          className={`case-card__watermark case-card__watermark--${brandKey}`}
+          aria-hidden="true"
+        >
           <img
             src={CLIENT_LOGO_SOURCES[brandKey]}
             alt=""
@@ -120,10 +118,8 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
               event.currentTarget.style.display = 'none';
             }}
           />
-        ) : (
-          <ClientBrandIcon brand={brandKey} size={88} />
-        )}
-      </span>
+        </span>
+      ) : null}
       <div className="case-card__main">
         <div className="case-card__top">
           {record.isUnread ? (
@@ -155,9 +151,11 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
           <span className="case-card__received"> · {formatRelativeTime(record.receivedAt)}</span>
         </div>
         <div className="case-card__chips">
-          <span className="case-card__chip">
-            <ClientBrand clientName={record.clientName} showLabel />
-          </span>
+          {record.clientName ? (
+            <span className="case-card__chip">
+              <ClientBrand clientName={record.clientName} showLabel />
+            </span>
+          ) : null}
           <span className="case-card__chip">{record.pqrTypeName ?? 'Sin tipo'}</span>
           <span className="case-card__chip">{originLabel}</span>
         </div>
@@ -451,7 +449,12 @@ export function CasesPage() {
       title: 'Cliente',
       key: 'client',
       width: 180,
-      render: (_, record) => <ClientBrand clientName={record.clientName} />,
+      render: (_, record) =>
+        record.clientName ? (
+          <ClientBrand clientName={record.clientName} />
+        ) : (
+          <span style={{ color: '#8FB3AD' }}>Sin clasificar</span>
+        ),
     },
     {
       title: 'Asunto / peticionario',
