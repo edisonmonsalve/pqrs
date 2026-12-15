@@ -49,18 +49,26 @@ export function AuditPage() {
   const [pageSize, setPageSize] = useState(20);
   const [actionSearch, setActionSearch] = useState('');
   const [entityType, setEntityType] = useState<string | undefined>(undefined);
-  const [includeIngestRuns, setIncludeIngestRuns] = useState(false);
+  const [includeAutomaticRuns, setIncludeAutomaticRuns] = useState(false);
   const [order, setOrder] = useState<'desc' | 'asc'>('desc');
 
   const auditQuery = useQuery({
-    queryKey: ['audit-events', page, pageSize, actionSearch, entityType, includeIngestRuns, order],
+    queryKey: [
+      'audit-events',
+      page,
+      pageSize,
+      actionSearch,
+      entityType,
+      includeAutomaticRuns,
+      order,
+    ],
     queryFn: () =>
       auditApi.list({
         page,
         pageSize,
         order,
         ...(actionSearch ? { action: actionSearch } : {}),
-        ...(includeIngestRuns ? {} : { excludeAction: 'EMAIL_INGEST_RUN' }),
+        ...(includeAutomaticRuns ? {} : { excludeActions: 'EMAIL_INGEST_RUN,ALERTS_GENERATED' }),
         ...(entityType ? { entityType } : {}),
       }),
     placeholderData: keepPreviousData,
@@ -163,13 +171,13 @@ export function AuditPage() {
               ]}
             />
             <Checkbox
-              checked={includeIngestRuns}
+              checked={includeAutomaticRuns}
               onChange={(event) => {
-                setIncludeIngestRuns(event.target.checked);
+                setIncludeAutomaticRuns(event.target.checked);
                 setPage(1);
               }}
             >
-              Incluir corridas de ingesta (EMAIL_INGEST_RUN)
+              Incluir corridas automáticas (ingesta y alertas del sistema)
             </Checkbox>
           </Space>
         </div>

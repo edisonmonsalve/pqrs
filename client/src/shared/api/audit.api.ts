@@ -6,6 +6,7 @@ export interface ListAuditEventsParams {
   pageSize: number;
   action?: string;
   excludeAction?: string;
+  excludeActions?: string;
   entityType?: string;
   order?: 'asc' | 'desc';
 }
@@ -18,6 +19,7 @@ export const auditApi = {
     });
     if (params.action) searchParams.set('action', params.action);
     if (params.excludeAction) searchParams.set('excludeAction', params.excludeAction);
+    if (params.excludeActions) searchParams.set('excludeActions', params.excludeActions);
     if (params.entityType) searchParams.set('entityType', params.entityType);
     if (params.order) searchParams.set('order', params.order);
 
