@@ -2208,3 +2208,181 @@ h5.ant-typography,
     print-color-adjust: exact;
   }
 }
+
+/* Superficies glass Aqua Ink: inputs, fechas, segmented, modales y cajón
+   (reemplazan los fondos grises por defecto de AntD; ADR-035). */
+.ant-input,
+.ant-input-affix-wrapper,
+.ant-input-number,
+.ant-picker,
+.ant-select:not(.ant-select-customize-input) .ant-select-selector {
+  background: rgba(6, 32, 38, 0.55) !important;
+  border-color: rgba(94, 234, 212, 0.22) !important;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.ant-input:hover,
+.ant-input-affix-wrapper:hover,
+.ant-input-number:hover,
+.ant-picker:hover,
+.ant-select:not(.ant-select-customize-input):hover .ant-select-selector {
+  border-color: rgba(94, 234, 212, 0.45) !important;
+}
+
+.ant-input-affix-wrapper:focus-within,
+.ant-input-number-focused,
+.ant-picker-focused,
+.ant-select-focused:not(.ant-select-customize-input) .ant-select-selector,
+.ant-input:focus {
+  border-color: #2dd4bf !important;
+  box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.18) !important;
+}
+
+.ant-picker-input > input {
+  background: transparent !important;
+}
+
+.ant-segmented {
+  background: rgba(6, 32, 38, 0.65) !important;
+  border: 1px solid rgba(94, 234, 212, 0.2);
+  padding: 3px;
+}
+
+.ant-segmented .ant-segmented-item {
+  color: #8fb3ad;
+}
+
+.ant-segmented .ant-segmented-item-selected {
+  background: #0f766e !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.4);
+}
+
+.ant-segmented .ant-segmented-thumb {
+  background: #0f766e !important;
+  border-radius: 8px;
+}
+
+.ant-modal-content,
+.ant-drawer-content,
+.ant-popover-inner,
+.ant-picker-dropdown .ant-picker-panel-container {
+  background: rgba(8, 38, 46, 0.94) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid rgba(94, 234, 212, 0.22) !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5) !important;
+}
+
+.ant-drawer-header,
+.ant-modal-header {
+  background: transparent !important;
+  border-bottom: 1px solid rgba(94, 234, 212, 0.14) !important;
+}
+
+.ant-picker-dropdown .ant-picker-header,
+.ant-picker-dropdown .ant-picker-content th {
+  color: #99f6e4;
+}
+
+.ant-picker-dropdown .ant-picker-cell-in-view.ant-picker-cell-selected .ant-picker-cell-inner {
+  background: #0f766e !important;
+}
+
+.ant-picker-dropdown
+  .ant-picker-time-panel-column
+  > li.ant-picker-time-panel-cell-selected
+  .ant-picker-time-panel-cell-inner {
+  background: rgba(15, 118, 110, 0.55) !important;
+}
+
+/* Tarjeta de caso premium: gradiente de marca, watermark y hover con glow */
+.case-card {
+  overflow: hidden;
+  background: linear-gradient(145deg, rgba(13, 51, 61, 0.92), rgba(7, 30, 38, 0.96)) !important;
+  border-color: rgba(94, 234, 212, 0.18) !important;
+  transition:
+    transform 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.case-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(94, 234, 212, 0.42) !important;
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(45, 212, 191, 0.12);
+}
+
+.case-card__main,
+.case-card__side {
+  position: relative;
+  z-index: 1;
+}
+
+.case-card__rail--acuacar {
+  background: linear-gradient(180deg, #38bdf8, #0f766e);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+}
+
+.case-card__rail--surtigas {
+  background: linear-gradient(180deg, #fb923c, #ea580c);
+  box-shadow: 0 0 12px rgba(251, 146, 60, 0.45);
+}
+
+.case-card__rail--generic {
+  background: linear-gradient(180deg, #2dd4bf, #0f766e);
+}
+
+.case-card__watermark {
+  position: absolute;
+  right: 150px;
+  top: 50%;
+  transform: translateY(-50%) rotate(-8deg);
+  opacity: 0.07;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.case-card__watermark--acuacar {
+  color: #38bdf8;
+}
+
+.case-card__watermark--surtigas {
+  color: #fb923c;
+}
+
+.case-card__watermark--generic {
+  color: #2dd4bf;
+}
+
+.case-card .client-brand__badge--logo {
+  height: 34px;
+  padding: 4px 10px;
+}
+
+.case-card .client-brand__logo-img {
+  height: 25px;
+  max-width: 118px;
+}
+
+.case-card__radiacado,
+.case-card__radicado {
+  font-size: 14px;
+}
+
+.case-card__countdown {
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+
+.case-card__progress-bar {
+  background: linear-gradient(90deg, #0f766e, #2dd4bf, #38bdf8) !important;
+}
+
+.case-card--overdue .case-card__progress-bar {
+  background: linear-gradient(90deg, #b91c1c, #f87171) !important;
+}
