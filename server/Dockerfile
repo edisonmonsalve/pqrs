@@ -1,5 +1,5 @@
 # Etapa de compilación: instala el monorepo y compila shared + server.
-FROM node:24-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -15,7 +15,7 @@ RUN npm run build -w @pqr/shared && npm run build -w @pqr/server
 RUN npm prune --omit=dev
 
 # Etapa de ejecución: solo dependencias de producción y artefactos.
-FROM node:24-bookworm-slim AS runtime
+FROM node:26-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 
