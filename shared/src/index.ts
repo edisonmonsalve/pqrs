@@ -4,6 +4,7 @@ export * from './auth.js';
 export * from './cases.js';
 export * from './catalogs.js';
 export * from './classification.js';
+export * from './email-text.js';
 export * from './reports.js';
 export * from './roles.js';
 export * from './templates.js';
