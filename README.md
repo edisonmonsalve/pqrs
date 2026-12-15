@@ -107,7 +107,9 @@ El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/
    powershell -ExecutionPolicy Bypass -File .\scripts\stop-mariadb.ps1
    ```
 
-   Para que arranque con Windows como servicio, ejecuta `.\scripts\register-mariadb-service.ps1` desde una consola de administrador.
+   Para que arranque con Windows como servicio, ejecuta `.\scripts\register-mariadb-service.ps1` desde una consola de administrador. El respaldo comprimido con rotación se hace con `powershell -ExecutionPolicy Bypass -File .\scripts\backup-mariadb.ps1`.
+
+   El diagnóstico y las prácticas operativas de la base están en el [runbook DBA](docs/operations/database-runbook.md).
 
 4. Aplica el esquema y crea el administrador inicial:
 
@@ -212,4 +214,5 @@ Los tokens de los PNG están aplicados en `client/src/app/theme.ts` y `client/sr
 - [Diseño del sistema](docs/architecture/system-design.md)
 - [Modelo de datos](docs/architecture/data-model.md)
 - [Convenciones de API](docs/architecture/api-conventions.md)
+- [Runbook DBA de MariaDB](docs/operations/database-runbook.md)
 - [Especificación de requisitos](<docs/Especificación%20de%20requisitos%20(ERS)%20Plataforma%20PQR%20—%20Discol%20SAS.md>)
