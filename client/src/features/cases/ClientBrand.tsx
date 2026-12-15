@@ -1,4 +1,10 @@
 import { FireOutlined, GlobalOutlined } from '@ant-design/icons';
+import { useState } from 'react';
+
+const LOGO_SOURCES: Record<'acuacar' | 'surtigas', string> = {
+  acuacar: '/brands/acuacar-logo.jpg',
+  surtigas: '/brands/surtigas-logo.png',
+};
 
 export type ClientBrandKey = 'acuacar' | 'surtigas' | 'generic';
 
@@ -45,25 +51,71 @@ interface ClientBrandProps {
   showLabel?: boolean;
 }
 
-/** Chip de marca del cliente: icono en círculo de color + nombre. */
+/** Chip de marca del cliente: logo oficial en tile blanco (o icono si no hay logo/falla). */
 export function ClientBrand({ clientName, clientCode, showLabel = true }: ClientBrandProps) {
+  const [imgError, setImgError] = useState(false);
   const key =
     clientBrandKeyFor(clientCode ?? clientName) === 'generic'
       ? clientBrandKeyFor(clientName)
       : clientBrandKeyFor(clientCode);
   const style = BRAND_STYLES[key];
   const label = clientName ?? style.label;
+  const logoSrc = key === 'generic' ? null : LOGO_SOURCES[key];
 
   return (
     <span className="client-brand" title={label}>
-      <span
-        className="client-brand__badge"
-        style={{ background: style.background }}
-        aria-hidden="true"
-      >
-        <ClientBrandIcon brand={key} />
-      </span>
+      {logoSrc && !imgError ? (
+        <span className="client-brand__badge client-brand__badge--logo" aria-hidden="true">
+          <img
+            src={logoSrc}
+            alt=""
+            className="client-brand__logo-img"
+            onError={() => setImgError(true)}
+          />
+        </span>
+      ) : (
+        <span
+          className="client-brand__badge"
+          style={{ background: style.background }}
+          aria-hidden="true"
+        >
+          <ClientBrandIcon brand={key} />
+        </span>
+      )}
       {showLabel ? <span>{label}</span> : null}
+    </span>
+  );
+}
+
+/**
+ * Avatar del visor de correo: logo oficial sobre tile blanco si el dominio
+ * corresponde a Acuacar/Surtigas; si no, icono de marca o iniciales.
+ */
+export function ClientBrandAvatar({
+  brand,
+  initialsText,
+}: {
+  brand: ClientBrandKey;
+  initialsText: string;
+}) {
+  const [imgError, setImgError] = useState(false);
+  const logoSrc = brand === 'generic' ? null : LOGO_SOURCES[brand];
+
+  if (logoSrc && !imgError) {
+    return (
+      <span className="email-viewer__brand-logo" aria-hidden="true">
+        <img src={logoSrc} alt="" onError={() => setImgError(true)} />
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className="email-viewer__brand-logo email-viewer__brand-logo--initials"
+      style={{ background: BRAND_STYLES[brand].background }}
+      aria-hidden="true"
+    >
+      {brand === 'generic' ? initialsText : <ClientBrandIcon brand={brand} size={20} />}
     </span>
   );
 }

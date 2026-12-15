@@ -16,7 +16,6 @@ import {
 } from '@pqr/shared';
 import {
   App as AntdApp,
-  Avatar,
   Button,
   Collapse,
   Image,
@@ -32,7 +31,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { casesApi } from '../../shared/api/cases.api';
 import { ApiError } from '../../shared/api/http';
-import { ClientBrandIcon, clientBrandKeyFor } from './ClientBrand';
+import { ClientBrandAvatar, clientBrandKeyFor } from './ClientBrand';
 import { formatBytes, formatDateTime } from '../../shared/utils/format';
 
 interface EmailViewerModalProps {
@@ -262,24 +261,11 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
       {email && caseId ? (
         <div>
           <div className="email-viewer__head">
-            <Avatar
-              size={44}
-              className="email-viewer__avatar"
-              style={{
-                background:
-                  clientBrandKeyFor(email.fromEmail) === 'acuacar'
-                    ? '#0F766E'
-                    : clientBrandKeyFor(email.fromEmail) === 'surtigas'
-                      ? '#EA580C'
-                      : undefined,
-              }}
-            >
-              {clientBrandKeyFor(email.fromEmail) !== 'generic' ? (
-                <ClientBrandIcon brand={clientBrandKeyFor(email.fromEmail)} size={20} />
-              ) : (
-                initials(email.fromName ?? email.fromEmail)
-              )}
-            </Avatar>
+            <ClientBrandAvatar
+              key={email.id}
+              brand={clientBrandKeyFor(email.fromEmail)}
+              initialsText={initials(email.fromName ?? email.fromEmail)}
+            />
             <div className="email-viewer__who">
               <div className="email-viewer__name">{email.fromName ?? email.fromEmail}</div>
               <div className="email-viewer__addr">{email.fromEmail}</div>
