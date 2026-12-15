@@ -25,6 +25,7 @@ blob-report/
 # Local storage
 uploads/
 tmp/
+data/
 
 # Editors and OS
 .vscode/

@@ -99,7 +99,15 @@ El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/
    docker compose up -d db
    ```
 
-   Si no tienes Docker, instala MariaDB 11.4, crea la base `pqr` y el usuario de `.env`, y ajusta `DATABASE_URL`.
+   Si no tienes Docker, instala MariaDB 11.4+ y crea la base `pqr` y el usuario de `.env`. En Windows, los scripts locales usan un `datadir` persistente en `data\mariadb` (ignorado por Git, fuera de `tmp`):
+
+   ```powershell
+   # Configura data\mariadb\my.ini con datadir y puerto 3306 antes de arrancar
+   powershell -ExecutionPolicy Bypass -File .\scripts\start-mariadb.ps1
+   powershell -ExecutionPolicy Bypass -File .\scripts\stop-mariadb.ps1
+   ```
+
+   Para que arranque con Windows como servicio, ejecuta `.\scripts\register-mariadb-service.ps1` desde una consola de administrador.
 
 4. Aplica el esquema y crea el administrador inicial:
 
