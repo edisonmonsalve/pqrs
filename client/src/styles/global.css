@@ -1912,10 +1912,49 @@ h5.ant-typography,
   border: 1px solid rgba(94, 234, 212, 0.18);
   background: rgba(4, 34, 43, 0.55);
   color: #e6f4f1;
+  /* Fuente tipo cliente de correo: así se lee como fue enviado (ADR-028). */
+  font-family: Arial, Helvetica, 'Segoe UI', sans-serif;
   font-size: 14.5px;
   line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.email-footer-collapse {
+  margin-top: 10px;
+  border: 1px solid rgba(94, 234, 212, 0.14) !important;
+  border-radius: 10px !important;
+  background: rgba(4, 34, 43, 0.4) !important;
+}
+
+.email-footer-collapse .ant-collapse-header {
+  color: #8fb3ad !important;
+  font-size: 13px;
+}
+
+.email-footer-text {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #8fb3ad;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.email-attachment-thumb {
+  border-radius: 8px;
+  flex: 0 0 auto;
+}
+
+.email-attachment-thumb--loading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  background: rgba(45, 212, 191, 0.1);
+  color: #2dd4bf;
 }
 
 .email-html-frame {

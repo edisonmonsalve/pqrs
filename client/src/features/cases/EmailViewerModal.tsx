@@ -6,9 +6,25 @@ import {
   GlobalOutlined,
   PaperClipOutlined,
 } from '@ant-design/icons';
-import type { CaseEmailDto } from '@pqr/shared';
-import { findEmailInlineAssetIds, replaceEmailInlineAssetUrls } from '@pqr/shared';
-import { App as AntdApp, Avatar, Button, Modal, Space, Spin, Tabs, Tag, Typography } from 'antd';
+import type { CaseAttachmentDto, CaseEmailDto } from '@pqr/shared';
+import {
+  findEmailInlineAssetIds,
+  replaceEmailInlineAssetUrls,
+  splitEmailFooter,
+} from '@pqr/shared';
+import {
+  App as AntdApp,
+  Avatar,
+  Button,
+  Collapse,
+  Image,
+  Modal,
+  Space,
+  Spin,
+  Tabs,
+  Tag,
+  Typography,
+} from 'antd';
 import DOMPurify from 'dompurify';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -28,6 +44,74 @@ function initials(name: string): string {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
     .join('');
+}
+
+/**
+ * Estilo base inyectado en el HTML del correo (ADR-028): los clientes de
+ * correo reales leen el HTML con fuentes del sistema; sin esto, el contenido
+ * se ve con la fuente del tema oscuro y proporciones distintas a las del
+ * envío original. No trae scripts (el iframe va con sandbox sin allow-scripts).
+ */
+const EMAIL_HTML_BASE_STYLE = `<style>
+html,body{margin:0;padding:18px 22px;background:#ffffff;color:#1f2937;font-family:Arial,Helvetica,'Segoe UI',sans-serif;font-size:15px;line-height:1.65}
+img{max-width:100%;height:auto}
+table{border-collapse:collapse;max-width:100%}
+td,th{padding:4px 8px;vertical-align:top}
+a{color:#0f766e}
+blockquote{border-left:3px solid #99f6e4;margin:12px 0;padding:4px 14px;color:#4b5563}
+hr{border:0;border-top:1px solid #d1d5db;margin:16px 0}
+</style>`;
+
+/** Miniatura autenticada para adjuntos-imagen; clic abre el preview de AntD. */
+function AttachmentThumb({
+  caseId,
+  emailId,
+  attachment,
+}: {
+  caseId: string;
+  emailId: string;
+  attachment: CaseAttachmentDto;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let objectUrl: string | null = null;
+    let cancelled = false;
+    casesApi
+      .attachmentBlob(caseId, emailId, attachment.id)
+      .then((blob) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setUrl(null);
+      });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [caseId, emailId, attachment.id]);
+
+  if (!url) {
+    return (
+      <span className="email-attachment-thumb email-attachment-thumb--loading" aria-hidden="true">
+        <PaperClipOutlined />
+      </span>
+    );
+  }
+
+  return (
+    <Image
+      src={url}
+      alt={attachment.filename}
+      width={56}
+      height={56}
+      className="email-attachment-thumb"
+      style={{ objectFit: 'cover', borderRadius: 8, flex: '0 0 auto' }}
+      preview={{ mask: 'Ampliar' }}
+    />
+  );
 }
 
 export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalProps) {
@@ -108,6 +192,8 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
       for (const url of objectUrls) URL.revokeObjectURL(url);
     };
   }, [assetKey, assetIds, caseId, emailId, sanitizedHtml]);
+
+  const textParts = useMemo(() => splitEmailFooter(email?.bodyText ?? ''), [email?.bodyText]);
 
   const assetsPending = Boolean(assetKey) && assetRender?.key !== assetKey;
   const assetsFailed = Boolean(assetKey) && assetRender?.key === assetKey && assetRender.failed;
@@ -202,8 +288,21 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
                       </Button>
                     </div>
                     <div className="email-body-text">
-                      {email.bodyText ?? '(sin versión de texto plano)'}
+                      {email.bodyText ? textParts.body : '(sin versión de texto plano)'}
                     </div>
+                    {textParts.footer ? (
+                      <Collapse
+                        className="email-footer-collapse"
+                        ghost
+                        items={[
+                          {
+                            key: 'footer',
+                            label: 'Información adicional del remitente',
+                            children: <div className="email-footer-text">{textParts.footer}</div>,
+                          },
+                        ]}
+                      />
+                    ) : null}
                   </div>
                 ),
               },
@@ -235,7 +334,7 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
                       <iframe
                         title="Contenido HTML del correo"
                         sandbox=""
-                        srcDoc={displayHtml}
+                        srcDoc={`${EMAIL_HTML_BASE_STYLE}\n${displayHtml}`}
                         style={{
                           width: '100%',
                           height: 480,
@@ -268,7 +367,11 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
             ) : null}
             {email.attachments.map((attachment) => (
               <div key={attachment.id} className="email-attachment-row">
-                <PaperClipOutlined style={{ color: '#2DD4BF', flex: '0 0 auto' }} />
+                {attachment.contentType.startsWith('image/') ? (
+                  <AttachmentThumb caseId={caseId} emailId={email.id} attachment={attachment} />
+                ) : (
+                  <PaperClipOutlined style={{ color: '#2DD4BF', flex: '0 0 auto' }} />
+                )}
                 <span className="email-attachment-row__name" title={attachment.filename}>
                   {attachment.filename}
                 </span>
