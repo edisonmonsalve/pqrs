@@ -840,6 +840,91 @@ describe('CaseService', () => {
     ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
+  it('classifies automatically with system actor and AUTO origin (RF-07)', async () => {
+    const { service, repository, audit } = makeService();
+    const pending = await createSampleCase(service);
+    const stored = repository.cases.get(pending.id);
+    if (stored) {
+      stored.classificationStatus = 'PENDING';
+      stored.radicado = null;
+      stored.clientId = null;
+      stored.pqrTypeId = null;
+      stored.deadlineAt = null;
+      stored.internalGoalAt = null;
+    }
+
+    const applied = await service.classifyAutomatically(
+      pending.id,
+      { clientCode: 'ACU', pqrTypeCode: 'PET', signals: ['dominio-remitente:acuacar.com'] },
+      { requestId: 'ingest-worker-test' },
+    );
+
+    expect(applied).toBe(true);
+    const after = repository.cases.get(pending.id);
+    expect(after?.classificationStatus).toBe('CLASSIFIED');
+    expect(after?.radicado).toMatch(/^ACU-2026-/);
+    expect(after?.deadlineAt?.toISOString()).toBe('2026-01-23T15:00:00.000Z');
+
+    const event = audit.events.at(-1);
+    expect(event?.action).toBe('CASE_CLASSIFIED');
+    expect(event?.actorUserId).toBeNull();
+    expect(event?.actorRole).toBeNull();
+    expect(event?.after).toMatchObject({
+      classificationOrigin: 'AUTO',
+      signals: ['dominio-remitente:acuacar.com'],
+    });
+
+    // Una segunda aplicación ya no aplica (el caso no está pendiente).
+    await expect(
+      service.classifyAutomatically(
+        pending.id,
+        { clientCode: 'ACU', pqrTypeCode: 'PET', signals: [] },
+        {},
+      ),
+    ).resolves.toBe(false);
+
+    // Códigos desconocidos: no se toca el caso.
+    const other = await createSampleCase(service);
+    const otherStored = repository.cases.get(other.id);
+    if (otherStored) {
+      otherStored.classificationStatus = 'PENDING';
+      otherStored.radicado = null;
+      otherStored.clientId = null;
+      otherStored.pqrTypeId = null;
+    }
+    await expect(
+      service.classifyAutomatically(
+        other.id,
+        { clientCode: 'XXX', pqrTypeCode: 'PET', signals: [] },
+        {},
+      ),
+    ).resolves.toBe(false);
+    expect(repository.cases.get(other.id)?.classificationStatus).toBe('PENDING');
+  });
+
+  it('exposes a classification suggestion in the case detail', async () => {
+    const { service, repository } = makeService();
+    const created = await createSampleCase(service);
+    const stored = repository.cases.get(created.id);
+    if (stored) {
+      stored.senderEmail = 'formularios@acuacar.com';
+      stored.mailFields = {
+        poliza: '720562',
+        documento: null,
+        nombre: null,
+        correo: null,
+        direccion: null,
+        telefono: null,
+        descripcion: null,
+      };
+    }
+
+    const detail = await service.detail(created.id);
+
+    expect(detail.classificationSuggestion.clientCode).toBe('ACU');
+    expect(detail.classificationSuggestion.signals).toContain('dominio-remitente:acuacar.com');
+  });
+
   it('generates alerts once per threshold (deduplicated)', async () => {
     const { service, repository } = makeService();
     const created = await createSampleCase(service);

@@ -30,6 +30,7 @@ import {
   type PqrTypeDto,
   type ResponseTemplateDto,
   type ResponseTemplateVariables,
+  type Role,
   type TransitionCaseInput,
 } from '@pqr/shared';
 import type { Clock } from '../../infra/clock.js';
@@ -38,12 +39,19 @@ import { AppError, conflict, forbidden, notFound } from '../../infra/http/errors
 import type { Mailer } from '../../infra/mail/mailer.js';
 import type { AttachmentStorage } from '../mail-ingest/mail-ingest.types.js';
 import type { AuditContext, AuditWriter } from '../audit/audit.types.js';
+import { suggestClassification } from './case-classifier.js';
 import type {
   CaseRecord,
   CaseRepository,
   CaseResponseRecord,
   ResponseTemplateRecord,
 } from './case.types.js';
+
+/** Actor de una clasificación: usuario autenticado o sistema (automática). */
+export interface ClassificationActor {
+  id: string | null;
+  role: Role | null;
+}
 
 /**
  * Plazo provisional cuando no hay regla SLA para cliente/tipo.
@@ -229,8 +237,25 @@ export class CaseService {
       (record.deadlineAt ?? record.receivedAt).getUTCFullYear(),
     ]);
 
+    const firstInboundEmail = [...emails]
+      .filter((email) => email.direction === 'INBOUND')
+      .sort(
+        (a, b) =>
+          (a.receivedAt ?? a.sentAt ?? new Date(0)).getTime() -
+          (b.receivedAt ?? b.sentAt ?? new Date(0)).getTime(),
+      )[0];
+    const classificationSuggestion = suggestClassification({
+      subject: firstInboundEmail?.subject ?? record.subject,
+      bodyText: firstInboundEmail?.bodyText ?? null,
+      html: null,
+      fromEmail: firstInboundEmail?.fromEmail ?? record.senderEmail,
+      mailboxEmail: null,
+      mailFields: record.mailFields,
+    });
+
     return {
       ...toCaseDto(record, this.riskFor(record, holidays)),
+      classificationSuggestion,
       mailFields: record.mailFields
         ? { ...record.mailFields, missingFields: missingMailFieldKeys(record.mailFields) }
         : null,
@@ -774,7 +799,7 @@ export class CaseService {
   async classify(
     id: string,
     input: ClassifyCaseInput,
-    actor: AuthUser,
+    actor: ClassificationActor,
     context: AuditContext,
   ): Promise<CaseDto> {
     const current = await this.cases.findById(id);
@@ -796,6 +821,56 @@ export class CaseService {
       throw notFound('Tipo de PQR no encontrado o inactivo');
     }
 
+    return this.classifyRecord(current, client, pqrType, actor, 'MANUAL', [], context);
+  }
+
+  /**
+   * Clasificación automática (RF-07): aplica una sugerencia completa
+   * (cliente + tipo) al caso recién ingerido. Devuelve false sin tocar nada
+   * si el caso ya no está pendiente o si el cliente/tipo no existe o está
+   * inactivo; el caso queda para clasificación manual.
+   */
+  async classifyAutomatically(
+    caseId: string,
+    suggestion: { clientCode: string; pqrTypeCode: string; signals: string[] },
+    context: AuditContext,
+  ): Promise<boolean> {
+    const current = await this.cases.findById(caseId);
+    if (!current || current.classificationStatus !== 'PENDING') {
+      return false;
+    }
+
+    const client = await this.cases.findClientByCode(suggestion.clientCode);
+    if (!client?.active) {
+      return false;
+    }
+
+    const pqrType = await this.cases.findPqrTypeByCode(suggestion.pqrTypeCode);
+    if (!pqrType?.active) {
+      return false;
+    }
+
+    await this.classifyRecord(
+      current,
+      client,
+      pqrType,
+      { id: null, role: null },
+      'AUTO',
+      suggestion.signals,
+      context,
+    );
+    return true;
+  }
+
+  private async classifyRecord(
+    current: CaseRecord,
+    client: ClientDto,
+    pqrType: PqrTypeDto,
+    actor: ClassificationActor,
+    origin: 'MANUAL' | 'AUTO',
+    signals: string[],
+    context: AuditContext,
+  ): Promise<CaseDto> {
     const { radicado, deadlineAt, internalGoalAt } = await this.computeTerms(
       client,
       pqrType,
@@ -813,6 +888,8 @@ export class CaseService {
         internalGoalAt,
         actorUserId: actor.id,
         actorRole: actor.role,
+        classificationOrigin: origin,
+        signals,
         at: this.clock.now(),
         context,
       });
@@ -835,6 +912,8 @@ export class CaseService {
         pqrTypeId: pqrType.id,
         radicado: updated.radicado,
         classificationStatus: updated.classificationStatus,
+        classificationOrigin: origin,
+        ...(signals.length > 0 ? { signals } : {}),
       },
       ...context,
     });

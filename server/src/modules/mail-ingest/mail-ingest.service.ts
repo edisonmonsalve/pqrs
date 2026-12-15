@@ -12,8 +12,10 @@ import {
 } from './mail-assets.js';
 import { extractMailFields } from './mail-fields.js';
 import { sha256Hex } from './mail-parser.js';
+import { suggestClassification } from '../cases/case-classifier.js';
 import type {
   AttachmentStorage,
+  AutoClassifierPort,
   IngestActor,
   IngestRunResult,
   MailIngestRepository,
@@ -31,6 +33,8 @@ export interface MailIngestServiceDeps {
   audit: AuditWriter;
   clock: Clock;
   maxMessagesPerRun: number;
+  /** Clasificación automática tras crear el caso (RF-07); opcional en pruebas. */
+  autoClassifier?: AutoClassifierPort;
 }
 
 interface PreparedAttachment {
@@ -61,6 +65,7 @@ export class MailIngestService {
   private readonly audit: AuditWriter;
   private readonly clock: Clock;
   private readonly maxMessagesPerRun: number;
+  private readonly autoClassifier: AutoClassifierPort | null;
 
   constructor(deps: MailIngestServiceDeps) {
     this.source = deps.source;
@@ -69,6 +74,7 @@ export class MailIngestService {
     this.audit = deps.audit;
     this.clock = deps.clock;
     this.maxMessagesPerRun = Math.max(1, Math.trunc(deps.maxMessagesPerRun));
+    this.autoClassifier = deps.autoClassifier ?? null;
   }
 
   get isConfigured(): boolean {
@@ -314,6 +320,36 @@ export class MailIngestService {
       }
 
       await this.repository.createIngestedCase(data);
+
+      // Clasificación automática (RF-07): solo con cliente y tipo sugeridos
+      // sin ambigüedad. Un fallo aquí no invalida la ingesta: el caso queda
+      // pendiente para clasificación manual y sus archivos ya están guardados.
+      if (this.autoClassifier) {
+        try {
+          const suggestion = suggestClassification({
+            subject,
+            bodyText: message.text,
+            html: message.html,
+            fromEmail: message.fromEmail,
+            mailboxEmail: this.source.mailboxEmail,
+            mailFields: data.mailFields,
+          });
+          if (suggestion.clientCode && suggestion.pqrTypeCode) {
+            await this.autoClassifier.classifyAutomatically(
+              caseId,
+              {
+                clientCode: suggestion.clientCode,
+                pqrTypeCode: suggestion.pqrTypeCode,
+                signals: suggestion.signals,
+              },
+              context,
+            );
+          }
+        } catch {
+          // Depositado en «por clasificar»: la revisión manual lo cubre.
+        }
+      }
+
       return 'created';
     } catch (error) {
       await this.cleanupFiles(ownedKeys, writtenBlobKeys);

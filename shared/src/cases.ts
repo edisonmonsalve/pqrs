@@ -358,7 +358,19 @@ export function missingMailFieldKeys(fields: StoredMailFields): MailFieldKey[] {
   });
 }
 
+/**
+ * Sugerencia de clasificación automática (RF-07): cliente/tipo detectados por
+ * señales explícitas del correo origen. Cualquiera puede ser `null` cuando no
+ * hubo señal suficiente; `signals` describe las reglas que dispararon.
+ */
+export interface ClassificationSuggestionDto {
+  clientCode: string | null;
+  pqrTypeCode: string | null;
+  signals: string[];
+}
+
 export interface CaseDetailDto extends CaseDto {
+  classificationSuggestion: ClassificationSuggestionDto;
   events: CaseEventDto[];
   notes: CaseNoteDto[];
   assignments: CaseAssignmentDto[];

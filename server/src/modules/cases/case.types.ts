@@ -204,8 +204,10 @@ export interface ClassifyCaseData {
   radicado: string;
   deadlineAt: Date | null;
   internalGoalAt: Date | null;
-  actorUserId: string;
-  actorRole: Role;
+  actorUserId: string | null;
+  actorRole: Role | null;
+  classificationOrigin?: 'MANUAL' | 'AUTO';
+  signals?: string[];
   at: Date;
   context: AuditContext;
 }

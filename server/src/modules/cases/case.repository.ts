@@ -625,6 +625,8 @@ export class DrizzleCaseRepository implements CaseRepository {
           pqrTypeId: data.pqrTypeId,
           radicado: data.radicado,
           classificationStatus: 'CLASSIFIED',
+          classificationOrigin: data.classificationOrigin ?? 'MANUAL',
+          ...(data.signals && data.signals.length > 0 ? { signals: data.signals } : {}),
         },
         ip: data.context.ip ?? null,
         userAgent: data.context.userAgent ?? null,

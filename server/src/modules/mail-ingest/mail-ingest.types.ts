@@ -90,6 +90,15 @@ export interface IngestActor {
   role: Role | null;
 }
 
+/** Puerto de clasificación automática (RF-07) que la ingesta invoca tras crear el caso. */
+export interface AutoClassifierPort {
+  classifyAutomatically(
+    caseId: string,
+    suggestion: { clientCode: string; pqrTypeCode: string; signals: string[] },
+    context: AuditContext,
+  ): Promise<boolean>;
+}
+
 export interface MailIngestRepository {
   ensureMailbox(email: string): Promise<MailboxRecord>;
   messageExists(mailboxId: string, messageIdHash: string, fingerprint: string): Promise<boolean>;

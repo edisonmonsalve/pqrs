@@ -154,7 +154,30 @@ class FakeAudit implements AuditWriter {
   }
 }
 
-function makeService(messages: ParsedInboundEmail[], configured = true, maxMessagesPerRun = 100) {
+class FakeAutoClassifier {
+  readonly calls: Array<{ caseId: string; clientCode: string; pqrTypeCode: string }> = [];
+  shouldThrow = false;
+
+  async classifyAutomatically(
+    caseId: string,
+    suggestion: { clientCode: string; pqrTypeCode: string; signals: string[] },
+  ): Promise<boolean> {
+    this.calls.push({
+      caseId,
+      clientCode: suggestion.clientCode,
+      pqrTypeCode: suggestion.pqrTypeCode,
+    });
+    if (this.shouldThrow) throw new Error('radicado duplicado');
+    return true;
+  }
+}
+
+function makeService(
+  messages: ParsedInboundEmail[],
+  configured = true,
+  maxMessagesPerRun = 100,
+  autoClassifier?: FakeAutoClassifier,
+) {
   const repository = new FakeRepository();
   const storage = new FakeStorage();
   const audit = new FakeAudit();
@@ -165,6 +188,7 @@ function makeService(messages: ParsedInboundEmail[], configured = true, maxMessa
     audit,
     clock: fixedClock,
     maxMessagesPerRun,
+    ...(autoClassifier ? { autoClassifier } : {}),
   });
   return { service, repository, storage, audit };
 }
@@ -258,6 +282,54 @@ describe('MailIngestService', () => {
     await service.run(actor, {});
 
     expect(repository.created[0]?.mailFields).toBeNull();
+  });
+
+  it('auto-classifies a new case when client and type are unambiguous (RF-07)', async () => {
+    const autoClassifier = new FakeAutoClassifier();
+    const message = makeMessage({
+      uid: 120,
+      messageId: 'auto-clasifica@example.com',
+      subject: 'Queja por el servicio',
+      fromEmail: 'formularios@acuacar.com',
+      text: 'Presento una queja por la atención recibida.',
+    });
+    const { service, repository } = makeService([message], true, 100, autoClassifier);
+
+    const result = await service.run(actor, {});
+
+    expect(result.created).toBe(1);
+    expect(repository.created).toHaveLength(1);
+    expect(autoClassifier.calls).toHaveLength(1);
+    expect(autoClassifier.calls[0]).toMatchObject({ clientCode: 'ACU', pqrTypeCode: 'QUE' });
+    expect(autoClassifier.calls[0]?.caseId).toBe(repository.created[0]?.caseId);
+  });
+
+  it('does not auto-classify without unambiguous signals and survives classifier failures', async () => {
+    const autoClassifier = new FakeAutoClassifier();
+    const ambiguous = makeMessage({
+      uid: 121,
+      messageId: 'ambiguo@example.com',
+      text: 'Buen día, tengo una consulta general.',
+    });
+    const failing = makeService([ambiguous], true, 100, autoClassifier);
+    const first = await failing.service.run(actor, {});
+    expect(first.created).toBe(1);
+    expect(autoClassifier.calls).toHaveLength(0);
+
+    autoClassifier.shouldThrow = true;
+    const strong = makeMessage({
+      uid: 122,
+      messageId: 'fuerte@example.com',
+      subject: 'Reclamo por mi factura',
+      fromEmail: 'formularios@acuacar.com',
+      text: 'Presento un reclamo formal.',
+    });
+    const second = makeService([strong], true, 100, autoClassifier);
+    const secondResult = await second.service.run(actor, {});
+    // El clasificador falló, pero la ingesta creó el caso y avanzó el cursor.
+    expect(secondResult.created).toBe(1);
+    expect(second.repository.created).toHaveLength(1);
+    expect(autoClassifier.calls).toHaveLength(1);
   });
 
   it('skips duplicates by content fingerprint even when the Message-ID differs', async () => {
