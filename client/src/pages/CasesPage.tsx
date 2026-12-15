@@ -18,8 +18,9 @@ import {
   type CaseStatus,
 } from '@pqr/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Alert, Button, Input, Select, Skeleton, Space, Tag, Typography } from 'antd';
-import { useState } from 'react';
+import { Alert, Button, DatePicker, Input, Select, Skeleton, Space, Tag, Typography } from 'antd';
+import dayjs from 'dayjs';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/AuthProvider';
 import { CaseDetailDrawer } from '../features/cases/CaseDetailDrawer';
@@ -182,25 +183,78 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
   );
 }
 
+const ORIGIN_OPTIONS = [
+  { value: 'EMAIL', label: 'Correo' },
+  { value: 'MANUAL', label: 'Manual' },
+  { value: 'MIGRATED', label: 'Migrado' },
+] as const;
+
+type CaseOrigin = (typeof ORIGIN_OPTIONS)[number]['value'];
+
 export function CasesPage() {
   const { hasPermission } = useAuth();
-  // Enlaces profundos desde el tablero: ?risk=OVERDUE · ?classificationStatus=PENDING
-  const [searchParams] = useSearchParams();
-  const initialRisk = searchParams.get('risk');
+  // Filtros en la URL (compartibles y resistentes a recargar):
+  // ?risk=OVERDUE&classificationStatus=PENDING&status=&clientId=&pqrTypeId=
+  // &assigneeId=&origin=&from=AAAA-MM-DD&to=AAAA-MM-DD&unassigned=true&search=
+  const [searchParams, setSearchParams] = useSearchParams();
+  const param = (name: string) => searchParams.get(name) || undefined;
+  const initialRisk = param('risk');
   const validInitialRisk =
     initialRisk === 'AT_RISK' || initialRisk === 'GOAL_BREACHED' || initialRisk === 'OVERDUE'
-      ? initialRisk
+      ? (initialRisk as CaseRisk)
       : undefined;
-  const initialPendingOnly = searchParams.get('classificationStatus') === 'PENDING';
+  const initialStatus = param('status');
+  const validInitialStatus = (CASE_STATUSES as readonly string[]).includes(initialStatus ?? '')
+    ? (initialStatus as CaseStatus)
+    : undefined;
+  const initialOrigin = param('origin');
+  const validInitialOrigin = ORIGIN_OPTIONS.some((option) => option.value === initialOrigin)
+    ? (initialOrigin as CaseOrigin)
+    : undefined;
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<CaseStatus | undefined>(undefined);
-  const [clientId, setClientId] = useState<string | undefined>(undefined);
+  const [search, setSearch] = useState(param('search') ?? '');
+  const [status, setStatus] = useState<CaseStatus | undefined>(validInitialStatus);
+  const [clientId, setClientId] = useState<string | undefined>(param('clientId'));
+  const [pqrTypeId, setPqrTypeId] = useState<string | undefined>(param('pqrTypeId'));
+  const [assigneeId, setAssigneeId] = useState<string | undefined>(param('assigneeId'));
   const [risk, setRisk] = useState<CaseRisk | undefined>(validInitialRisk);
-  const [pendingOnly, setPendingOnly] = useState(initialPendingOnly);
-  const [unassignedOnly, setUnassignedOnly] = useState(false);
+  const [origin, setOrigin] = useState<CaseOrigin | undefined>(validInitialOrigin);
+  const [pendingOnly, setPendingOnly] = useState(param('classificationStatus') === 'PENDING');
+  const [unassignedOnly, setUnassignedOnly] = useState(param('unassigned') === 'true');
+  const [fromDate, setFromDate] = useState<string | undefined>(param('from'));
+  const [toDate, setToDate] = useState<string | undefined>(param('to'));
+
+  // Sincroniza los filtros a la URL sin crear entradas nuevas en el historial.
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (search) next.set('search', search);
+    if (status) next.set('status', status);
+    if (clientId) next.set('clientId', clientId);
+    if (pqrTypeId) next.set('pqrTypeId', pqrTypeId);
+    if (assigneeId) next.set('assigneeId', assigneeId);
+    if (risk) next.set('risk', risk);
+    if (origin) next.set('origin', origin);
+    if (pendingOnly) next.set('classificationStatus', 'PENDING');
+    if (unassignedOnly) next.set('unassigned', 'true');
+    if (fromDate) next.set('from', fromDate);
+    if (toDate) next.set('to', toDate);
+    setSearchParams(next, { replace: true });
+  }, [
+    search,
+    status,
+    clientId,
+    pqrTypeId,
+    assigneeId,
+    risk,
+    origin,
+    pendingOnly,
+    unassignedOnly,
+    fromDate,
+    toDate,
+    setSearchParams,
+  ]);
   const [createOpen, setCreateOpen] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
 
@@ -212,9 +266,14 @@ export function CasesPage() {
       search,
       status,
       clientId,
+      pqrTypeId,
+      assigneeId,
       risk,
+      origin,
       pendingOnly,
       unassignedOnly,
+      fromDate,
+      toDate,
     ],
     queryFn: () =>
       casesApi.list({
@@ -223,9 +282,14 @@ export function CasesPage() {
         ...(search ? { search } : {}),
         ...(status ? { status } : {}),
         ...(clientId ? { clientId } : {}),
+        ...(pqrTypeId ? { pqrTypeId } : {}),
+        ...(assigneeId ? { assigneeId } : {}),
         ...(risk ? { risk } : {}),
+        ...(origin ? { origin } : {}),
         ...(pendingOnly ? { classificationStatus: 'PENDING' as const } : {}),
         ...(unassignedOnly ? { unassigned: true } : {}),
+        ...(fromDate ? { from: fromDate } : {}),
+        ...(toDate ? { to: toDate } : {}),
       }),
     placeholderData: keepPreviousData,
   });
@@ -233,6 +297,18 @@ export function CasesPage() {
   const clientsQuery = useQuery({
     queryKey: ['clients'],
     queryFn: () => casesApi.clients(),
+  });
+
+  const typesQuery = useQuery({
+    queryKey: ['pqr-types'],
+    queryFn: () => casesApi.pqrTypes(),
+  });
+
+  const canAssign = hasPermission('cases:assign');
+  const assignableQuery = useQuery({
+    queryKey: ['assignable-users'],
+    queryFn: () => casesApi.assignableUsers(),
+    enabled: canAssign,
   });
 
   const pendingCountQuery = useQuery({
@@ -256,18 +332,40 @@ export function CasesPage() {
     setSearch('');
     setStatus(undefined);
     setClientId(undefined);
+    setPqrTypeId(undefined);
+    setAssigneeId(undefined);
     setRisk(undefined);
+    setOrigin(undefined);
     setPendingOnly(false);
     setUnassignedOnly(false);
+    setFromDate(undefined);
+    setToDate(undefined);
     setPage(1);
   };
 
   const hasActiveFilters = Boolean(
-    search || status || clientId || risk || pendingOnly || unassignedOnly,
+    search ||
+    status ||
+    clientId ||
+    pqrTypeId ||
+    assigneeId ||
+    risk ||
+    origin ||
+    pendingOnly ||
+    unassignedOnly ||
+    fromDate ||
+    toDate,
   );
   const selectedClientName = (clientsQuery.data?.data ?? []).find(
     (client) => client.id === clientId,
   )?.name;
+  const selectedTypeName = (typesQuery.data?.data ?? []).find(
+    (type) => type.id === pqrTypeId,
+  )?.name;
+  const selectedAssigneeName = (assignableQuery.data?.data ?? []).find(
+    (user) => user.id === assigneeId,
+  )?.fullName;
+  const selectedOriginLabel = ORIGIN_OPTIONS.find((option) => option.value === origin)?.label;
 
   return (
     <div>
@@ -403,6 +501,66 @@ export function CasesPage() {
               label: client.name,
             }))}
           />
+          <Select
+            allowClear
+            placeholder="Tipo de PQR"
+            aria-label="Filtrar por tipo de PQR"
+            style={{ width: 180 }}
+            value={pqrTypeId}
+            onChange={(value) => {
+              setPqrTypeId(value);
+              setPage(1);
+            }}
+            loading={typesQuery.isFetching}
+            options={(typesQuery.data?.data ?? []).map((type) => ({
+              value: type.id,
+              label: type.name,
+            }))}
+          />
+          {canAssign ? (
+            <Select
+              allowClear
+              placeholder="Responsable"
+              aria-label="Filtrar por responsable"
+              style={{ width: 200 }}
+              value={assigneeId}
+              onChange={(value) => {
+                setAssigneeId(value);
+                setPage(1);
+              }}
+              loading={assignableQuery.isFetching}
+              options={(assignableQuery.data?.data ?? []).map((user) => ({
+                value: user.id,
+                label: user.fullName,
+              }))}
+            />
+          ) : null}
+          <Select<CaseOrigin | undefined>
+            allowClear
+            placeholder="Origen"
+            aria-label="Filtrar por origen"
+            style={{ width: 150 }}
+            value={origin}
+            onChange={(value) => {
+              setOrigin(value);
+              setPage(1);
+            }}
+            options={[...ORIGIN_OPTIONS]}
+          />
+          <DatePicker.RangePicker
+            aria-label="Rango de fechas de recepción"
+            placeholder={['Recepción desde', 'hasta']}
+            value={
+              fromDate || toDate
+                ? [fromDate ? dayjs(fromDate) : null, toDate ? dayjs(toDate) : null]
+                : null
+            }
+            onChange={(values) => {
+              setFromDate(values?.[0]?.format('YYYY-MM-DD'));
+              setToDate(values?.[1]?.format('YYYY-MM-DD'));
+              setPage(1);
+            }}
+          />
           <Select<CaseRisk | undefined>
             allowClear
             placeholder="Riesgo"
@@ -479,6 +637,51 @@ export function CasesPage() {
               }}
             >
               {selectedClientName ?? 'Cliente'}
+            </Tag>
+          ) : null}
+          {pqrTypeId ? (
+            <Tag
+              closable
+              onClose={() => {
+                setPqrTypeId(undefined);
+                setPage(1);
+              }}
+            >
+              {selectedTypeName ?? 'Tipo'}
+            </Tag>
+          ) : null}
+          {assigneeId ? (
+            <Tag
+              closable
+              onClose={() => {
+                setAssigneeId(undefined);
+                setPage(1);
+              }}
+            >
+              {selectedAssigneeName ?? 'Responsable'}
+            </Tag>
+          ) : null}
+          {origin ? (
+            <Tag
+              closable
+              onClose={() => {
+                setOrigin(undefined);
+                setPage(1);
+              }}
+            >
+              {selectedOriginLabel ?? origin}
+            </Tag>
+          ) : null}
+          {fromDate || toDate ? (
+            <Tag
+              closable
+              onClose={() => {
+                setFromDate(undefined);
+                setToDate(undefined);
+                setPage(1);
+              }}
+            >
+              {`Recepción: ${fromDate ?? '…'} a ${toDate ?? '…'}`}
             </Tag>
           ) : null}
           {risk ? (

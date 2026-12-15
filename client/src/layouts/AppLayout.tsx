@@ -9,9 +9,11 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 import { CATALOG_PERMISSIONS, ROLE_LABELS } from '@pqr/shared';
-import { App as AntdApp, Avatar, Button, Dropdown, Layout, type MenuProps } from 'antd';
+import { useQuery } from '@tanstack/react-query';
+import { App as AntdApp, Avatar, Badge, Button, Dropdown, Layout, type MenuProps } from 'antd';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../app/AuthProvider';
+import { casesApi } from '../shared/api/cases.api';
 
 const { Content } = Layout;
 
@@ -34,6 +36,16 @@ export function AppLayout() {
   const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
   const { message } = AntdApp.useApp();
+
+  // Contador de pendientes para el enlace de la bandeja (misma clave que la
+  // bandeja; se refresca cada minuto sin recargar la página).
+  const pendingCountQuery = useQuery({
+    queryKey: ['cases-pending-count'],
+    queryFn: () => casesApi.list({ page: 1, pageSize: 1, classificationStatus: 'PENDING' }),
+    enabled: user !== null,
+    refetchInterval: 60_000,
+  });
+  const pendingCount = pendingCountQuery.data?.meta.total ?? 0;
 
   const entries: NavEntry[] = [
     { path: '/casos', label: 'Bandeja', icon: <InboxOutlined /> },
@@ -115,6 +127,15 @@ export function AppLayout() {
               >
                 {entry.icon}
                 {entry.label}
+                {entry.path === '/casos' && pendingCount > 0 ? (
+                  <Badge
+                    count={pendingCount}
+                    size="small"
+                    overflowCount={999}
+                    aria-label={`${pendingCount} casos por clasificar`}
+                    style={{ marginInlineStart: 6, boxShadow: 'none' }}
+                  />
+                ) : null}
               </NavLink>
             ))}
           </nav>
