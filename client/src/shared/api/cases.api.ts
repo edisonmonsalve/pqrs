@@ -16,6 +16,7 @@ import type {
   DataResponse,
   PaginatedResponse,
   PqrTypeDto,
+  ResponseTemplateDto,
   TransitionCaseInput,
 } from '@pqr/shared';
 import { apiBlob, apiDownload, apiRequest } from './http';
@@ -84,6 +85,10 @@ export const casesApi = {
       method: 'POST',
       body: input,
     });
+  },
+
+  responseTemplates(id: string) {
+    return apiRequest<DataResponse<ResponseTemplateDto[]>>(`/cases/${id}/response-templates`);
   },
 
   createResponse(id: string, input: CreateCaseResponseInput) {

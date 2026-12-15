@@ -19,14 +19,17 @@ import {
   CASE_STATUS_LABELS,
   CASE_TRANSITIONS,
   isClosedStatus,
+  renderResponseTemplateText,
   type CaseEmailDto,
   type CaseResponseDto,
   type CaseRisk,
   type CaseStatus,
+  type ResponseTemplateDto,
+  type ResponseTemplateVariables,
   type TransitionCaseInput,
 } from '@pqr/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../../app/AuthProvider';
 import { EmailViewerModal } from './EmailViewerModal';
 import { casesApi } from '../../shared/api/cases.api';
@@ -66,6 +69,10 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
   const [responseSubject, setResponseSubject] = useState('');
   const [responseBody, setResponseBody] = useState('');
   const [responseRecipients, setResponseRecipients] = useState('');
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | undefined>(undefined);
+  const [appliedSnapshot, setAppliedSnapshot] = useState<{ subject: string; body: string } | null>(
+    null,
+  );
   const [classifyClientId, setClassifyClientId] = useState<string | undefined>(undefined);
   const [classifyTypeId, setClassifyTypeId] = useState<string | undefined>(undefined);
   const [viewingEmailId, setViewingEmailId] = useState<string | null>(null);
@@ -132,6 +139,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
         .map((email) => email.trim())
         .filter(Boolean);
       return casesApi.createResponse(caseId as string, {
+        ...(selectedTemplateId ? { templateId: selectedTemplateId } : {}),
         subject: responseSubject.trim() || `Re: ${current?.subject ?? 'Su solicitud'}`,
         bodyText: responseBody.trim(),
         recipients: recipients.length > 0 ? recipients : [current?.senderEmail ?? ''],
@@ -140,6 +148,9 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
     onSuccess: async () => {
       message.success('Borrador guardado');
       setResponseBody('');
+      setResponseSubject('');
+      setSelectedTemplateId(undefined);
+      setAppliedSnapshot(null);
       await invalidate();
     },
     onError: (caught) => {
@@ -185,6 +196,56 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
     queryFn: () => casesApi.pqrTypes(),
     enabled: caseId !== null,
   });
+  const templatesQuery = useQuery({
+    queryKey: ['response-templates', caseId],
+    queryFn: () => casesApi.responseTemplates(caseId as string),
+    enabled: caseId !== null && hasPermission('cases:reply'),
+  });
+
+  useEffect(() => {
+    setSelectedTemplateId(undefined);
+    setAppliedSnapshot(null);
+  }, [caseId]);
+
+  function detachTemplateIfEdited(subject: string, body: string): void {
+    if (!appliedSnapshot) return;
+    if (subject !== appliedSnapshot.subject || body !== appliedSnapshot.body) {
+      setSelectedTemplateId(undefined);
+      setAppliedSnapshot(null);
+    }
+  }
+
+  function handleTemplateChange(templateId: string | undefined): void {
+    const current = detailQuery.data?.data;
+    if (!templateId || !current) {
+      setSelectedTemplateId(undefined);
+      setAppliedSnapshot(null);
+      return;
+    }
+    const template = (templatesQuery.data?.data ?? []).find((item) => item.id === templateId);
+    if (!template) return;
+
+    const variables: ResponseTemplateVariables = {
+      radicado: current.radicado ?? '',
+      nombre: current.senderName ?? current.senderEmail,
+      correo: current.senderEmail,
+      cliente: current.clientName ?? '',
+      tipo: current.pqrTypeName ?? '',
+      asunto: current.subject,
+      fecha: current.receivedAt.slice(0, 10),
+      fechaLimite: current.deadlineAt?.slice(0, 10) ?? '',
+    };
+    const subject = renderResponseTemplateText(template.subject, variables).trim();
+    const body = renderResponseTemplateText(template.body, variables).trim();
+    setSelectedTemplateId(template.id);
+    setAppliedSnapshot({ subject, body });
+    setResponseSubject(subject);
+    setResponseBody(body);
+  }
+
+  const appliedTemplate: ResponseTemplateDto | undefined = selectedTemplateId
+    ? (templatesQuery.data?.data ?? []).find((item) => item.id === selectedTemplateId)
+    : undefined;
 
   const detail = detailQuery.data?.data;
 
@@ -547,10 +608,30 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
 
           {hasPermission('cases:reply') && detail.status !== 'CERRADA' ? (
             <Space direction="vertical" style={{ width: '100%', marginTop: 12 }}>
+              <Select
+                allowClear
+                placeholder="Usar plantilla de respuesta (opcional)"
+                value={selectedTemplateId}
+                loading={templatesQuery.isFetching}
+                onChange={(value) => handleTemplateChange(value)}
+                options={(templatesQuery.data?.data ?? []).map((template) => ({
+                  value: template.id,
+                  label: template.name,
+                }))}
+              />
+              {appliedTemplate ? (
+                <Typography.Text type="secondary">
+                  Plantilla aplicada: {appliedTemplate.name}. Si editas el asunto o el texto, el
+                  borrador se guardará como respuesta libre.
+                </Typography.Text>
+              ) : null}
               <Input
                 placeholder={`Asunto (predeterminado: Re: ${detail.subject})`}
                 value={responseSubject}
-                onChange={(event) => setResponseSubject(event.target.value)}
+                onChange={(event) => {
+                  setResponseSubject(event.target.value);
+                  detachTemplateIfEdited(event.target.value, responseBody);
+                }}
               />
               <Input
                 placeholder={`Destinatarios separados por coma (predeterminado: ${detail.senderEmail})`}
@@ -561,7 +642,10 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
                 rows={4}
                 placeholder="Texto de la respuesta"
                 value={responseBody}
-                onChange={(event) => setResponseBody(event.target.value)}
+                onChange={(event) => {
+                  setResponseBody(event.target.value);
+                  detachTemplateIfEdited(responseSubject, event.target.value);
+                }}
               />
               <Button
                 type="primary"

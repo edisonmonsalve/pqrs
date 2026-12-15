@@ -2,6 +2,7 @@ import {
   CalendarOutlined,
   FieldTimeOutlined,
   FileTextOutlined,
+  SnippetsOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
 import type { Permission } from '@pqr/shared';
@@ -12,8 +13,9 @@ import { ClientsTab } from '../features/admin/ClientsTab';
 import { HolidaysTab } from '../features/admin/HolidaysTab';
 import { PqrTypesTab } from '../features/admin/PqrTypesTab';
 import { SlaRulesTab } from '../features/admin/SlaRulesTab';
+import { TemplatesTab } from '../features/admin/TemplatesTab';
 
-type CatalogTabKey = 'clients' | 'pqr-types' | 'sla-rules' | 'holidays';
+type CatalogTabKey = 'clients' | 'pqr-types' | 'sla-rules' | 'holidays' | 'templates';
 
 const TAB_CONFIG: ReadonlyArray<{
   key: CatalogTabKey;
@@ -50,6 +52,13 @@ const TAB_CONFIG: ReadonlyArray<{
     icon: <CalendarOutlined />,
     content: <HolidaysTab />,
   },
+  {
+    key: 'templates',
+    label: 'Plantillas',
+    permission: 'admin:templates',
+    icon: <SnippetsOutlined />,
+    content: <TemplatesTab />,
+  },
 ];
 
 export function AdminCatalogsPage() {
@@ -63,7 +72,7 @@ export function AdminCatalogsPage() {
       <Result
         status="403"
         title="Acceso restringido"
-        subTitle="Tu rol no tiene permiso para administrar catálogos, plazos ni festivos."
+        subTitle="Tu rol no tiene permiso para administrar catálogos, plazos, festivos ni plantillas."
       />
     );
   }
@@ -81,8 +90,8 @@ export function AdminCatalogsPage() {
           Catálogos y plazos
         </Typography.Title>
         <Typography.Paragraph className="page-subtitle">
-          Administra clientes, tipos de PQR, plazos por cliente y calendario de festivos sin cambios
-          de código.
+          Administra clientes, tipos de PQR, plazos por cliente, calendario de festivos y plantillas
+          de respuesta sin cambios de código.
         </Typography.Paragraph>
       </div>
 
