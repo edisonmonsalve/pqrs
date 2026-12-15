@@ -9,12 +9,18 @@ import { globalRateLimiter, loginRateLimiter } from './infra/http/rate-limit.js'
 import { requestContext } from './infra/http/request-context.js';
 import { logger } from './infra/logger.js';
 import { createAuthRouter } from './modules/auth/auth.controller.js';
-import { createRequireAuth, requirePermission } from './modules/auth/auth.middleware.js';
+import {
+  createRequireAuth,
+  requireAnyPermission,
+  requirePermission,
+} from './modules/auth/auth.middleware.js';
 import type { AuthService } from './modules/auth/auth.service.js';
 import { createCaseRouter } from './modules/cases/case.controller.js';
 import type { CaseService } from './modules/cases/case.service.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
 import type { MailIngestService } from './modules/mail-ingest/mail-ingest.service.js';
+import { createTermRouter } from './modules/terms/term.controller.js';
+import type { TermService } from './modules/terms/term.service.js';
 import { createUserRouter } from './modules/users/user.controller.js';
 import type { UserService } from './modules/users/user.service.js';
 
@@ -22,6 +28,7 @@ export interface AppDependencies {
   authService: AuthService;
   userService: UserService;
   caseService: CaseService;
+  termService: TermService;
   mailIngestService: MailIngestService;
   checkDatabase: () => Promise<void>;
 }
@@ -82,6 +89,15 @@ export function createApp(deps: AppDependencies) {
       userService: deps.userService,
       requireAuth,
       requirePermission,
+    }),
+  );
+  api.use(
+    '/terms',
+    createTermRouter({
+      termService: deps.termService,
+      requireAuth,
+      requirePermission,
+      requireAnyPermission,
     }),
   );
   api.use(

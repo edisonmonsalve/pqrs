@@ -6,6 +6,7 @@ import { unauthorized } from './infra/http/errors.js';
 import type { AuthService } from './modules/auth/auth.service.js';
 import type { CaseService } from './modules/cases/case.service.js';
 import type { MailIngestService } from './modules/mail-ingest/mail-ingest.service.js';
+import type { TermService } from './modules/terms/term.service.js';
 import type { UserService } from './modules/users/user.service.js';
 
 const admin: AuthUser = {
@@ -25,7 +26,7 @@ const auxiliar: AuthUser = {
   permissions: ['cases:read'],
 };
 
-function makeApp(principal: AuthUser | null = admin) {
+function makeApp(principal: AuthUser | null = admin, termService: Partial<TermService> = {}) {
   const authService = {
     authenticate: async () => {
       if (!principal) {
@@ -39,6 +40,7 @@ function makeApp(principal: AuthUser | null = admin) {
     authService,
     userService: {} as UserService,
     caseService: {} as CaseService,
+    termService: termService as TermService,
     mailIngestService: {} as MailIngestService,
     checkDatabase: async () => undefined,
   });
@@ -107,5 +109,86 @@ describe('HTTP app', () => {
 
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('protects catalog administration routes by permission', async () => {
+    const response = await request(makeApp(auxiliar))
+      .get('/api/v1/terms/clients')
+      .set('Authorization', 'Bearer valid-token');
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('AUTH_FORBIDDEN');
+  });
+
+  it('validates catalog ids, bodies and queries before calling the service', async () => {
+    const catalogAdmin: AuthUser = {
+      ...admin,
+      permissions: ['admin:clients', 'admin:types', 'admin:sla', 'admin:holidays'],
+    };
+    const app = makeApp(catalogAdmin);
+
+    const invalidId = await request(app)
+      .patch('/api/v1/terms/clients/no-es-un-uuid')
+      .set('Authorization', 'Bearer valid-token')
+      .send({ name: 'Cliente válido' });
+    expect(invalidId.status).toBe(400);
+    expect(invalidId.body.error.code).toBe('VALIDATION_ERROR');
+
+    const invalidSla = await request(app)
+      .post('/api/v1/terms/sla-rules')
+      .set('Authorization', 'Bearer valid-token')
+      .send({
+        clientId: '11111111-1111-4111-8111-111111111111',
+        pqrTypeId: '22222222-2222-4222-8222-222222222222',
+        businessDays: 5,
+        internalGoalDays: 5,
+        validFrom: '2026-01-01',
+      });
+    expect(invalidSla.status).toBe(400);
+    expect(invalidSla.body.error.code).toBe('VALIDATION_ERROR');
+
+    const invalidYear = await request(app)
+      .get('/api/v1/terms/holidays?year=1800')
+      .set('Authorization', 'Bearer valid-token');
+    expect(invalidYear.status).toBe(400);
+    expect(invalidYear.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('lists catalog data for an authorized administrator', async () => {
+    const catalogAdmin: AuthUser = { ...admin, permissions: ['admin:clients'] };
+    const response = await request(
+      makeApp(catalogAdmin, {
+        listClients: async () => [],
+      }),
+    )
+      .get('/api/v1/terms/clients')
+      .set('Authorization', 'Bearer valid-token');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ data: [] });
+  });
+
+  it('lets an SLA administrator read clients and PQR types for rule forms', async () => {
+    const slaAdmin: AuthUser = { ...admin, permissions: ['admin:sla'] };
+    const app = makeApp(slaAdmin, {
+      listClients: async () => [],
+      listPqrTypes: async () => [],
+    });
+
+    const clients = await request(app)
+      .get('/api/v1/terms/clients')
+      .set('Authorization', 'Bearer valid-token');
+    expect(clients.status).toBe(200);
+
+    const types = await request(app)
+      .get('/api/v1/terms/pqr-types')
+      .set('Authorization', 'Bearer valid-token');
+    expect(types.status).toBe(200);
+
+    const createClient = await request(app)
+      .post('/api/v1/terms/clients')
+      .set('Authorization', 'Bearer valid-token')
+      .send({ name: 'Cliente', code: 'CLI' });
+    expect(createClient.status).toBe(403);
   });
 });

@@ -16,6 +16,8 @@ import {
   FsAttachmentStorage,
 } from './modules/mail-ingest/mail-ingest.repository.js';
 import { MailIngestService } from './modules/mail-ingest/mail-ingest.service.js';
+import { DrizzleTermRepository } from './modules/terms/term.repository.js';
+import { TermService } from './modules/terms/term.service.js';
 import { DrizzleUserRepository } from './modules/users/user.repository.js';
 import { UserService } from './modules/users/user.service.js';
 
@@ -37,6 +39,10 @@ export function createContainer() {
   });
 
   const userService = new UserService({ users, passwords, audit });
+  const termService = new TermService({
+    terms: new DrizzleTermRepository(db),
+    audit,
+  });
 
   const uploadBaseDir = resolveUploadBaseDir();
   const attachmentStorage = new FsAttachmentStorage(uploadBaseDir);
@@ -72,5 +78,12 @@ export function createContainer() {
     maxMessagesPerRun: env.IMAP_MAX_MESSAGES_PER_RUN,
   });
 
-  return { authService, userService, caseService, mailIngestService, checkDatabase };
+  return {
+    authService,
+    userService,
+    caseService,
+    termService,
+    mailIngestService,
+    checkDatabase,
+  };
 }

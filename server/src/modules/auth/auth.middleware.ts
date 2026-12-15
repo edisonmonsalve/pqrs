@@ -39,3 +39,21 @@ export function requirePermission(permission: Permission): RequestHandler {
     next();
   };
 }
+
+export function requireAnyPermission(permissions: readonly Permission[]): RequestHandler {
+  return (req, _res, next) => {
+    const principal = req.auth;
+
+    if (!principal) {
+      next(unauthorized());
+      return;
+    }
+
+    if (!permissions.some((permission) => principal.user.permissions.includes(permission))) {
+      next(forbidden());
+      return;
+    }
+
+    next();
+  };
+}

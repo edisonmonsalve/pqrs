@@ -22,6 +22,7 @@ export const PERMISSIONS = [
   'audit:read',
   'admin:clients',
   'admin:types',
+  'admin:sla',
   'admin:holidays',
   'admin:users',
   'admin:templates',

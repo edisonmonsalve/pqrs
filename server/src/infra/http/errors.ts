@@ -32,6 +32,10 @@ export function conflict(message: string): AppError {
   return new AppError('CONFLICT', 409, message);
 }
 
+export function validationError(message = 'Los datos enviados no son válidos'): AppError {
+  return new AppError('VALIDATION_ERROR', 400, message);
+}
+
 export function rateLimited(message = 'Demasiadas solicitudes; inténtalo más tarde'): AppError {
   return new AppError('RATE_LIMITED', 429, message);
 }
