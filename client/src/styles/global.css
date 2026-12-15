@@ -1761,3 +1761,77 @@ h5.ant-typography,
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* Glass Aqua Ink: navegación flotante y desplegables con transparencia + blur
+   (la regla final manda sobre los overrides previos de la paleta). */
+.float-nav {
+  background: rgba(6, 32, 38, 0.72) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid rgba(94, 234, 212, 0.28);
+  box-shadow:
+    0 10px 32px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(153, 246, 228, 0.14);
+}
+
+.ant-select-dropdown {
+  background: rgba(6, 32, 38, 0.88) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  border: 1px solid rgba(94, 234, 212, 0.24);
+  border-radius: 12px !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45) !important;
+}
+
+.ant-select-item-option {
+  color: #d7e6e2;
+}
+
+.ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+  background: rgba(45, 212, 191, 0.16) !important;
+}
+
+.ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background: rgba(15, 118, 110, 0.55) !important;
+  color: #f0fdf9 !important;
+  font-weight: 600;
+}
+
+.ant-select-item-option-disabled {
+  color: rgba(215, 230, 226, 0.35) !important;
+}
+
+.ant-dropdown .ant-dropdown-menu {
+  background: rgba(6, 32, 38, 0.92) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  border: 1px solid rgba(94, 234, 212, 0.22);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+.ant-dropdown .ant-dropdown-menu-item {
+  color: #d7e6e2;
+}
+
+.ant-dropdown .ant-dropdown-menu-item:hover {
+  background: rgba(45, 212, 191, 0.16);
+}
+
+/* Titulares en Archivo también en títulos de componentes de AntD
+   (modales, cajones y cabeceras de tarjeta no son etiquetas h*). */
+.ant-modal-title,
+.ant-drawer-title,
+.ant-card-head-title,
+.ant-statistic-title,
+.ant-table-thead > tr > th {
+  font-family:
+    'Archivo',
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  letter-spacing: -0.01em;
+}

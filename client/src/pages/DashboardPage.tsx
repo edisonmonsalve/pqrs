@@ -151,6 +151,8 @@ export function DashboardPage() {
         key: 'openAssigned',
         width: 110,
         align: 'right' as const,
+        sorter: (a: { openAssigned: number }, b: { openAssigned: number }) =>
+          a.openAssigned - b.openAssigned,
       },
       {
         title: 'Vencidos',
@@ -158,6 +160,8 @@ export function DashboardPage() {
         key: 'overdueAssigned',
         width: 110,
         align: 'right' as const,
+        sorter: (a: { overdueAssigned: number }, b: { overdueAssigned: number }) =>
+          a.overdueAssigned - b.overdueAssigned,
         render: (value: number) =>
           value > 0 ? (
             <Tag color="error">{value}</Tag>

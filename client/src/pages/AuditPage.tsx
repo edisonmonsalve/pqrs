@@ -50,13 +50,15 @@ export function AuditPage() {
   const [actionSearch, setActionSearch] = useState('');
   const [entityType, setEntityType] = useState<string | undefined>(undefined);
   const [includeIngestRuns, setIncludeIngestRuns] = useState(false);
+  const [order, setOrder] = useState<'desc' | 'asc'>('desc');
 
   const auditQuery = useQuery({
-    queryKey: ['audit-events', page, pageSize, actionSearch, entityType, includeIngestRuns],
+    queryKey: ['audit-events', page, pageSize, actionSearch, entityType, includeIngestRuns, order],
     queryFn: () =>
       auditApi.list({
         page,
         pageSize,
+        order,
         ...(actionSearch ? { action: actionSearch } : {}),
         ...(includeIngestRuns ? {} : { excludeAction: 'EMAIL_INGEST_RUN' }),
         ...(entityType ? { entityType } : {}),
@@ -146,6 +148,19 @@ export function AuditPage() {
                 setPage(1);
               }}
               options={ENTITY_TYPES}
+            />
+            <Select<'desc' | 'asc'>
+              aria-label="Orden cronológico"
+              style={{ width: 190 }}
+              value={order}
+              onChange={(value) => {
+                setOrder(value);
+                setPage(1);
+              }}
+              options={[
+                { value: 'desc', label: 'Más recientes primero' },
+                { value: 'asc', label: 'Más antiguos primero' },
+              ]}
             />
             <Checkbox
               checked={includeIngestRuns}

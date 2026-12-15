@@ -65,31 +65,50 @@ export function ReportsPage() {
         key: 'name',
         render: (name: string) => <span style={{ fontWeight: 600, color: '#F0FDF9' }}>{name}</span>,
       },
-      { title: 'Recibidos', dataIndex: 'received', key: 'received', align: 'right' as const },
-      { title: 'Abiertos ahora', dataIndex: 'openNow', key: 'openNow', align: 'right' as const },
+      {
+        title: 'Recibidos',
+        dataIndex: 'received',
+        key: 'received',
+        align: 'right' as const,
+        sorter: (a: ReportGroupSliceDto, b: ReportGroupSliceDto) => a.received - b.received,
+      },
+      {
+        title: 'Abiertos ahora',
+        dataIndex: 'openNow',
+        key: 'openNow',
+        align: 'right' as const,
+        sorter: (a: ReportGroupSliceDto, b: ReportGroupSliceDto) => a.openNow - b.openNow,
+      },
       {
         title: 'Vencidos ahora',
         dataIndex: 'overdueNow',
         key: 'overdueNow',
         align: 'right' as const,
+        sorter: (a: ReportGroupSliceDto, b: ReportGroupSliceDto) => a.overdueNow - b.overdueNow,
       },
       {
         title: 'Enviadas',
         dataIndex: 'sentResponses',
         key: 'sentResponses',
         align: 'right' as const,
+        sorter: (a: ReportGroupSliceDto, b: ReportGroupSliceDto) =>
+          a.sentResponses - b.sentResponses,
       },
       {
         title: 'En término',
         dataIndex: 'onTimeResponses',
         key: 'onTimeResponses',
         align: 'right' as const,
+        sorter: (a: ReportGroupSliceDto, b: ReportGroupSliceDto) =>
+          a.onTimeResponses - b.onTimeResponses,
       },
       {
         title: 'Cumplimiento',
         dataIndex: 'complianceRate',
         key: 'complianceRate',
         align: 'right' as const,
+        sorter: (a: ReportGroupSliceDto, b: ReportGroupSliceDto) =>
+          (a.complianceRate ?? -1) - (b.complianceRate ?? -1),
         render: formatRate,
       },
       {
@@ -97,6 +116,8 @@ export function ReportsPage() {
         dataIndex: 'avgResponseDays',
         key: 'avgResponseDays',
         align: 'right' as const,
+        sorter: (a: ReportGroupSliceDto, b: ReportGroupSliceDto) =>
+          (a.avgResponseDays ?? -1) - (b.avgResponseDays ?? -1),
         render: formatDays,
       },
     ],
@@ -111,8 +132,20 @@ export function ReportsPage() {
         key: 'status',
         render: (status: keyof typeof CASE_STATUS_LABELS) => CASE_STATUS_LABELS[status],
       },
-      { title: 'Recibidos', dataIndex: 'received', key: 'received', align: 'right' as const },
-      { title: 'Abiertos ahora', dataIndex: 'openNow', key: 'openNow', align: 'right' as const },
+      {
+        title: 'Recibidos',
+        dataIndex: 'received',
+        key: 'received',
+        align: 'right' as const,
+        sorter: (a: { received: number }, b: { received: number }) => a.received - b.received,
+      },
+      {
+        title: 'Abiertos ahora',
+        dataIndex: 'openNow',
+        key: 'openNow',
+        align: 'right' as const,
+        sorter: (a: { openNow: number }, b: { openNow: number }) => a.openNow - b.openNow,
+      },
     ],
     [],
   );

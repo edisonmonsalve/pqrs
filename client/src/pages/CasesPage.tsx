@@ -191,6 +191,14 @@ const ORIGIN_OPTIONS = [
 
 type CaseOrigin = (typeof ORIGIN_OPTIONS)[number]['value'];
 
+const SORT_OPTIONS = [
+  { value: 'recent', label: 'Más recientes' },
+  { value: 'deadline', label: 'Vencimiento' },
+  { value: 'oldest', label: 'Más antiguos' },
+] as const;
+
+type CaseListSort = (typeof SORT_OPTIONS)[number]['value'];
+
 export function CasesPage() {
   const { hasPermission } = useAuth();
   // Filtros en la URL (compartibles y resistentes a recargar):
@@ -211,6 +219,10 @@ export function CasesPage() {
   const validInitialOrigin = ORIGIN_OPTIONS.some((option) => option.value === initialOrigin)
     ? (initialOrigin as CaseOrigin)
     : undefined;
+  const initialSort = param('sort');
+  const validInitialSort = SORT_OPTIONS.some((option) => option.value === initialSort)
+    ? (initialSort as CaseListSort)
+    : 'recent';
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -225,6 +237,7 @@ export function CasesPage() {
   const [unassignedOnly, setUnassignedOnly] = useState(param('unassigned') === 'true');
   const [fromDate, setFromDate] = useState<string | undefined>(param('from'));
   const [toDate, setToDate] = useState<string | undefined>(param('to'));
+  const [sort, setSort] = useState<CaseListSort>(validInitialSort);
 
   // Sincroniza los filtros a la URL sin crear entradas nuevas en el historial.
   useEffect(() => {
@@ -240,6 +253,7 @@ export function CasesPage() {
     if (unassignedOnly) next.set('unassigned', 'true');
     if (fromDate) next.set('from', fromDate);
     if (toDate) next.set('to', toDate);
+    if (sort !== 'recent') next.set('sort', sort);
     setSearchParams(next, { replace: true });
   }, [
     search,
@@ -253,6 +267,7 @@ export function CasesPage() {
     unassignedOnly,
     fromDate,
     toDate,
+    sort,
     setSearchParams,
   ]);
   const [createOpen, setCreateOpen] = useState(false);
@@ -274,11 +289,13 @@ export function CasesPage() {
       unassignedOnly,
       fromDate,
       toDate,
+      sort,
     ],
     queryFn: () =>
       casesApi.list({
         page,
         pageSize,
+        sort,
         ...(search ? { search } : {}),
         ...(status ? { status } : {}),
         ...(clientId ? { clientId } : {}),
@@ -375,7 +392,8 @@ export function CasesPage() {
           Bandeja de casos
         </Typography.Title>
         <Typography.Paragraph className="page-subtitle">
-          Casos ordenados por vencimiento, con el avance del plazo visible en cada tarjeta.
+          Ordena por más recientes, vencimiento o antigüedad; el avance del plazo es visible en cada
+          tarjeta.
         </Typography.Paragraph>
       </div>
 
@@ -594,6 +612,16 @@ export function CasesPage() {
               setPage(1);
             }}
             options={[{ value: 'UNASSIGNED', label: 'Sin asignar' }]}
+          />
+          <Select<CaseListSort>
+            aria-label="Ordenar casos"
+            style={{ width: 170 }}
+            value={sort}
+            onChange={(value) => {
+              setSort(value);
+              setPage(1);
+            }}
+            options={[...SORT_OPTIONS]}
           />
         </Space>
         {hasPermission('cases:create') ? (

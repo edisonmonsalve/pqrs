@@ -1,7 +1,19 @@
 import { EditOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { ROLE_LABELS, type Role, type UserDto } from '@pqr/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Input, Table, Tag, Tooltip, Typography, type TableProps } from 'antd';
+import {
+  Alert,
+  Button,
+  Card,
+  Input,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+  type TableProps,
+} from 'antd';
 import { useState } from 'react';
 import { useAuth } from '../app/AuthProvider';
 import { CreateUserModal } from '../features/users/CreateUserModal';
@@ -18,20 +30,35 @@ const ROLE_COLORS: Record<Role, string> = {
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
+const SORT_OPTIONS = [
+  { value: 'created_desc', label: 'Más recientes', sortBy: 'createdAt', order: 'desc' },
+  { value: 'created_asc', label: 'Más antiguos', sortBy: 'createdAt', order: 'asc' },
+  { value: 'name_asc', label: 'Nombre A-Z', sortBy: 'name', order: 'asc' },
+  { value: 'name_desc', label: 'Nombre Z-A', sortBy: 'name', order: 'desc' },
+  { value: 'lastLogin_desc', label: 'Acceso más reciente', sortBy: 'lastLoginAt', order: 'desc' },
+] as const;
+
+type UserSortValue = (typeof SORT_OPTIONS)[number]['value'];
+
 export function UsersPage() {
   const { user: currentUser } = useAuth();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<UserSortValue>('created_desc');
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<UserDto | null>(null);
 
+  const selectedSort = SORT_OPTIONS.find((option) => option.value === sort) ?? SORT_OPTIONS[0];
+
   const usersQuery = useQuery({
-    queryKey: ['users', page, pageSize, search],
+    queryKey: ['users', page, pageSize, search, sort],
     queryFn: () =>
       usersApi.list({
         page,
         pageSize,
+        sortBy: selectedSort.sortBy,
+        order: selectedSort.order,
         ...(search ? { search } : {}),
       }),
     placeholderData: keepPreviousData,
@@ -127,9 +154,24 @@ export function UsersPage() {
               setPage(1);
             }}
           />
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
-            Nuevo usuario
-          </Button>
+          <Space>
+            <Select<UserSortValue>
+              aria-label="Ordenar usuarios"
+              style={{ width: 190 }}
+              value={sort}
+              onChange={(value) => {
+                setSort(value);
+                setPage(1);
+              }}
+              options={SORT_OPTIONS.map((option) => ({
+                value: option.value,
+                label: option.label,
+              }))}
+            />
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
+              Nuevo usuario
+            </Button>
+          </Space>
         </div>
 
         {usersQuery.isError ? (
