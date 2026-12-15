@@ -22,6 +22,7 @@ El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/
 | Bandeja y detalle de casos                               | Funcional con datos reales (radicación, asignación, transiciones, notas, respuesta SMTP, clasificación, riesgo y alertas)                                                                                                                                                                                                                                |
 | Tablero e informes                                       | Pantallas informativas; lógica en V3                                                                                                                                                                                                                                                                                                                     |
 | Ingesta IMAP y adjuntos                                  | Disparo manual `POST /cases/ingest-email` y worker programado opt-in (`IMAP_WORKER_ENABLED`, `IMAP_POLL_INTERVAL_SECONDS`) por lotes (`IMAP_MAX_MESSAGES_PER_RUN`, 100 por defecto), cursor UID, deduplicación por Message-ID y huella; metadatos en MariaDB y crudos `.eml`, HTML y adjuntos en `data/uploads` (el visor descarga el HTML bajo demanda) |
+| Campos etiquetados del correo (RF-03)                    | Extractor del formato Acuacar (póliza, documento, nombre, correo, dirección, teléfono, descripción) al ingerir y por backfill (`db:extract-mail-fields`); se guardan en `cases.mail_fields_json` con faltantes calculados y se muestran en el detalle. El formato de Surtigas sigue pendiente de análisis                                                |
 | Docker Compose, Dockerfiles y CI                         | Configurados; Docker no estaba instalado en el equipo de desarrollo                                                                                                                                                                                                                                                                                      |
 
 > **Decisiones abiertas:** plazos exactos, festivos, fórmula de alertas, cierre/reapertura, identidad de correo, matriz de permisos y fórmulas de informes. Están listadas en la revisión y no se presentan como resueltas. La base V0 no depende de ellas, pero V1 sí.
@@ -161,6 +162,7 @@ El contenedor de la base conserva los datos en el volumen `db_data` y la API los
 | `npm run db:migrate`                | Aplica migraciones                                                                                      |
 | `npm run db:externalize-email-html` | Mueve el HTML histórico de correos a archivos (migración única entre 0002 y 0003)                       |
 | `npm run db:optimize-email-assets`  | Optimiza HTML histórico (`data:image` → adjuntos) y normaliza adjuntos a blobs por SHA-256; idempotente |
+| `npm run db:extract-mail-fields`    | Extrae campos etiquetados (RF-03) de correos históricos a `cases.mail_fields_json`; idempotente         |
 | `npm run db:seed`                   | Crea administrador inicial y configuración base                                                         |
 | `npm run db:studio`                 | Abre Drizzle Studio                                                                                     |
 
@@ -182,20 +184,21 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 
 ## Decisiones de arquitectura
 
-| ADR                                                   | Decisión                                      |
-| ----------------------------------------------------- | --------------------------------------------- |
-| [ADR-001](docs/adr/0001-monolito-modular-monorepo.md) | Monolito modular en monorepo npm              |
-| [ADR-002](docs/adr/0002-mariadb.md)                   | MariaDB 11.4 LTS                              |
-| [ADR-003](docs/adr/0003-drizzle-migraciones.md)       | Drizzle ORM y migraciones SQL                 |
-| [ADR-004](docs/adr/0004-autenticacion-jwt.md)         | JWT corto y refresh rotativo                  |
-| [ADR-005](docs/adr/0005-rbac.md)                      | RBAC con permisos compartidos                 |
-| [ADR-006](docs/adr/0006-auditoria-outbox.md)          | Auditoría de solo inserción y outbox          |
-| [ADR-007](docs/adr/0007-ingesta-correo.md)            | Ingesta IMAP idempotente (propuesta)          |
-| [ADR-008](docs/adr/0008-frontend-antd-tokens.md)      | React + Ant Design con tokens de los diseños  |
-| [ADR-009](docs/adr/0009-html-imagenes-correo.md)      | HTML e imágenes de correo en blobs            |
-| [ADR-010](docs/adr/0010-catalogos-plazos-festivos.md) | Catálogos, plazos SLA y festivos (RF-12)      |
-| [ADR-011](docs/adr/0011-plantillas-respuesta.md)      | Plantillas de respuesta con variables (RF-19) |
-| [ADR-012](docs/adr/0012-worker-ingesta-programada.md) | Worker programado de ingesta IMAP             |
+| ADR                                                      | Decisión                                      |
+| -------------------------------------------------------- | --------------------------------------------- |
+| [ADR-001](docs/adr/0001-monolito-modular-monorepo.md)    | Monolito modular en monorepo npm              |
+| [ADR-002](docs/adr/0002-mariadb.md)                      | MariaDB 11.4 LTS                              |
+| [ADR-003](docs/adr/0003-drizzle-migraciones.md)          | Drizzle ORM y migraciones SQL                 |
+| [ADR-004](docs/adr/0004-autenticacion-jwt.md)            | JWT corto y refresh rotativo                  |
+| [ADR-005](docs/adr/0005-rbac.md)                         | RBAC con permisos compartidos                 |
+| [ADR-006](docs/adr/0006-auditoria-outbox.md)             | Auditoría de solo inserción y outbox          |
+| [ADR-007](docs/adr/0007-ingesta-correo.md)               | Ingesta IMAP idempotente (propuesta)          |
+| [ADR-008](docs/adr/0008-frontend-antd-tokens.md)         | React + Ant Design con tokens de los diseños  |
+| [ADR-009](docs/adr/0009-html-imagenes-correo.md)         | HTML e imágenes de correo en blobs            |
+| [ADR-010](docs/adr/0010-catalogos-plazos-festivos.md)    | Catálogos, plazos SLA y festivos (RF-12)      |
+| [ADR-011](docs/adr/0011-plantillas-respuesta.md)         | Plantillas de respuesta con variables (RF-19) |
+| [ADR-012](docs/adr/0012-worker-ingesta-programada.md)    | Worker programado de ingesta IMAP             |
+| [ADR-013](docs/adr/0013-extractor-campos-etiquetados.md) | Extractor de campos etiquetados (RF-03)       |
 
 ## Seguridad
 

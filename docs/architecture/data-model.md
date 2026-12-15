@@ -36,16 +36,17 @@
 
 ### Casos y comunicaciones
 
-| Tabla                | Propósito                                                                                |
-| -------------------- | ---------------------------------------------------------------------------------------- |
-| `cases`              | Caso, radicado, clasificación, estado, responsable, fechas y versión optimista           |
-| `case_assignments`   | Historial de asignaciones y reasignaciones con motivo                                    |
-| `case_notes`         | Notas internas                                                                           |
-| `case_responses`     | Borradores, aprobación, envío y fallos de respuesta                                      |
-| `response_templates` | Plantillas por cliente y tipo                                                            |
-| `email_messages`     | Mensajes entrantes y salientes, hilo, texto y rutas a archivos de correo (HTML y `.eml`) |
-| `attachments`        | Metadatos y ubicación de adjuntos; el binario vive fuera de la base                      |
-| `mailboxes`          | Buzones IMAP, `UIDVALIDITY` y último UID procesado                                       |
+| Tabla                    | Propósito                                                                                                                                                                           |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cases`                  | Caso, radicado, clasificación, estado, responsable, fechas y versión optimista                                                                                                      |
+| `case_assignments`       | Historial de asignaciones y reasignaciones con motivo                                                                                                                               |
+| `case_notes`             | Notas internas                                                                                                                                                                      |
+| `case_responses`         | Borradores, aprobación, envío y fallos de respuesta                                                                                                                                 |
+| `response_templates`     | Plantillas por cliente y tipo                                                                                                                                                       |
+| `email_messages`         | Mensajes entrantes y salientes, hilo, texto y rutas a archivos de correo (HTML y `.eml`)                                                                                            |
+| `cases.mail_fields_json` | Campos etiquetados extraídos del correo origen (RF-03, ADR-013): póliza, documento, nombre, correo, dirección, teléfono y descripción; los faltantes se calculan al leer el detalle |
+| `attachments`            | Metadatos y ubicación de adjuntos; el binario vive fuera de la base                                                                                                                 |
+| `mailboxes`              | Buzones IMAP, `UIDVALIDITY` y último UID procesado                                                                                                                                  |
 
 ### Control, auditoría y operación
 
