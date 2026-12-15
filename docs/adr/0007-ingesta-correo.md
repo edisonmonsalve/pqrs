@@ -18,6 +18,14 @@ RF-01 a RF-06 exigen leer los buzones de Acuacar y Surtigas, asociar respuestas 
 - Todo el procesamiento de un mensaje ocurre en una transacción; los archivos se escriben antes de confirmar la transacción y se limpian si esta falla.
 - Se ignoran mensajes del propio dominio y se marcan como `AUTO_REPLY` los autorespondedores para no reabrirlos.
 
+## Actualización 2026-12-15 (implementación)
+
+- Los archivos de correo —crudo `.eml`, HTML y adjuntos— se guardan en `data/uploads` (volumen `uploads_data` en Docker), fuera de `tmp`; MariaDB conserva metadatos, `body_text` y rutas relativas (`raw_path`, `body_html_path`). Ya no se almacena el HTML en `email_messages`.
+- Cada mensaje nuevo usa `<caseId>/<emailId>.eml` y `<caseId>/<emailId>.html`; así una respuesta adjunta al hilo no pisa el `.eml` original. Los adjuntos mantienen `<caseId>/<uuid><ext>`.
+- La idempotencia consulta `message_id_hash` o `fingerprint`; si dos lectores compiten y la restricción única rechaza la transacción (`ER_DUP_ENTRY`), se trata como duplicado. Los archivos escritos antes de la transacción se eliminan si esta falla.
+- `GET /cases/:id` expone `hasHtml` y el visor obtiene el HTML bajo demanda con `GET /cases/:id/emails/:emailId/html`, lo sanea con DOMPurify y lo muestra en un iframe `sandbox`.
+- Migración expand/contract: `0002_left_boomer.sql` agrega `body_html_path`; `npm run db:externalize-email-html` movió los 382 HTML históricos (18 correos no tenían HTML) a archivos; `0003_free_baron_strucker.sql` elimina `body_html`. `email_messages` pasó de ~247,5 MB a ~3,5 MB y el respaldo lógico de ~172 MB a ~0,62 MB.
+
 ## Consecuencias
 
 - La bandeja de entrada del buzón no se modifica de forma destructiva; se usan marcas y UID.

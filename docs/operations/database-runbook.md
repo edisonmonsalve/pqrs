@@ -16,6 +16,7 @@ objetivo del proyecto es `mariadb:11.4` LTS.
 | Log de errores     | `data\mariadb.err.log`                                         |
 | Slow query log     | `data\mariadb-slow.log` (umbral `0.5 s`)                       |
 | Respaldos          | `data\backups\pqr_AAAAMMDD_HHMMSS.sql.gz`                      |
+| Archivos de correo | `data\uploads\` (`.eml`, HTML y adjuntos; fuera del dump)      |
 | Salud de la API    | `GET /health/live`, `GET /health/ready` (comprueba `SELECT 1`) |
 
 La configuración activa del servidor local está en `data\mariadb\my.ini`
@@ -32,7 +33,8 @@ La configuración activa del servidor local está en `data\mariadb\my.ini`
 | Buffer pool pequeño                          | `innodb_buffer_pool_size=128 MB` para una base con ~250 MB de datos y equipo de ~12 GB RAM.                                                                                                                                                                                                            | `innodb_buffer_pool_size=512M`; tablas temporales en memoria a `64M`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Collation del servidor distinta a las tablas | Servidor `utf8mb4_uca1400_ai_ci`; tablas `utf8mb4_unicode_ci`.                                                                                                                                                                                                                                         | `character-set-server=utf8mb4` y `collation-server=utf8mb4_unicode_ci` para alinear nuevos objetos con el esquema.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Índices faltantes en filtros/hilos           | `EXPLAIN` de la bandeja por `classification_status` hacía scan completo (`type=ALL`, 401 filas). Búsquedas de hilo `WHERE message_id IN (...)` y `last_message_id/thread_root_message_id IN (...)` también escaneaban tablas completas; `provider_message_id` no tenía índice.                         | Migración `0001_handy_titanium_man.sql`: `cases_classification_deadline_idx (classification_status, deadline_at)`, `cases_last_message_idx (last_message_id(191))`, `cases_thread_root_message_idx (thread_root_message_id(191))`, `email_messages_message_id_idx (message_id(191))`, `case_responses_provider_message_idx (provider_message_id(191))`. Tras migrar: `range`/`ref`/`index_merge` con 1–2 filas estimadas.                                                                                                                            |
-| Sin respaldo automatizado                    | No existía carpeta ni script de respaldo.                                                                                                                                                                                                                                                              | `scripts\backup-mariadb.ps1`: `mariadb-dump` con `--single-transaction`, `--quick`, `--routines`, `--triggers`, `--events`, `--hex-blob`, salida comprimida gzip y rotación (7 por defecto). Verificado: archivo legible, 23 `CREATE TABLE`, ~172 MB comprimido en ~15 s con el estado actual.                                                                                                                                                                                                                                                       |
+| Sin respaldo automatizado                    | No existía carpeta ni script de respaldo.                                                                                                                                                                                                                                                              | `scripts\backup-mariadb.ps1`: `mariadb-dump` con `--single-transaction`, `--quick`, `--routines`, `--triggers`, `--events`, `--hex-blob`, salida comprimida gzip y rotación (7 por defecto). Verificado: archivo legible, 23 `CREATE TABLE`; con el HTML ya externalizado el respaldo baja de ~172 MB a ~0,62 MB en ~2,8 s.                                                                                                                                                                                                                          |
+| HTML de correos inflando la base             | `email_messages` ocupaba ~247,5 MB para 400 correos porque guardaba `body_html` completo (382 correos con HTML, ~241 MiB de texto, imágenes `data:image` base64). Respaldos de ~172 MB comprimidos.                                                                                                    | Migración expand/contract: `0002_left_boomer.sql` agrega `body_html_path`; `npm run db:externalize-email-html` movió los 382 HTML a `data/uploads/<caseId>/<emailId>.html` y limpió `body_html`; `0003_free_baron_strucker.sql` elimina la columna; `OPTIMIZE TABLE email_messages` recuperó espacio. La tabla queda en ~3,8 MB y la base completa en ~5,8 MB de datos + 1,8 MB de índices. Verificación: 2.876 claves referenciadas en BD = 2.876 archivos en disco, 0 faltantes y 0 huérfanos; 18 correos no tenían HTML.                          |
 | Tablas y relaciones                          | 23 tablas InnoDB; `mariadb-check` sobre tablas núcleo: `OK`; sin adjuntos, correos ni eventos huérfanos.                                                                                                                                                                                               | Sin cambios. Se ejecutó `ANALYZE TABLE` sobre las tablas con datos tras la migración.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Versión local                                | MariaDB `13.1.2` (línea Innovation, no LTS) frente a `11.4` LTS definida en ADR-002 y Compose.                                                                                                                                                                                                         | Se documenta como brecha de paridad; no se degrada la instancia local con datos existentes. Planificar migración/restauración a 11.4 LTS antes de producción.                                                                                                                                                                                                                                                                                                                                                                                        |
 
@@ -89,15 +91,25 @@ controlada:
 3. Verifica `/health/ready`, `mariadb-check` y conteos de tablas (`cases`,
    `email_messages`, `users`).
 
-El 2026-12-15 se realizó un ensayo de restauración completo en una instancia
-MariaDB temporal en el puerto `3307` (datadir temporal, sin tocar la base
-local): el dump se cargó con `exit 0` en 6,1 s y devolvió los mismos conteos
-que la base original (`cases=401`, `email_messages=400`, `attachments=2094`,
-`users=1`, `case_events=403`, `settings=4`, `refresh_tokens=40`,
-`__drizzle_migrations=2`), el timestamp corregido del caso de prueba y los
-índices nuevos. La instancia temporal se detuvo y eliminó al finalizar. Antes
-de producción debe repetirse con la política de respaldo y retención final,
-incluido un responsable y una alerta por fallo.
+El respaldo lógico de MariaDB **no incluye** los archivos de `data/uploads`
+(crudos `.eml`, HTML y adjuntos); al restaurar en otro entorno hay que copiar
+también esa carpeta, o configurar `UPLOAD_DIR` al volumen que corresponda.
+Los metadatos y las rutas relativas viven en la base, así que una base sin sus
+archivos deja el visor HTML y las descargas sin contenido. Para producción,
+respaldar ambos de forma coordinada.
+
+El 2026-12-15 se realizaron dos ensayos de restauración completos en una
+instancia MariaDB temporal en el puerto `3307` (datadir temporal, sin tocar la
+base local). El primero, previo a la externalización del HTML, cargó con
+`exit 0` en 6,1 s y devolvió los conteos originales (`cases=401`,
+`email_messages=400`, `attachments=2094`, `users=1`, `case_events=403`,
+`settings=4`, `refresh_tokens=40`, `__drizzle_migrations=2`). El segundo, con
+el respaldo optimizado de ~0,62 MB, cargó con `exit 0` en 0,8 s y verificó
+`cases=401`, `email_messages=400`, `attachments=2094`,
+`emails_con_html=382`, `__drizzle_migrations=4` y la ausencia de la columna
+`body_html`. Las instancias temporales se detuvieron y eliminaron al finalizar.
+Antes de producción debe repetirse con la política de respaldo y retención
+final, incluido un responsable y una alerta por fallo.
 
 ## Seguridad y pendientes que requieren `root`
 
@@ -121,27 +133,33 @@ credenciales de aplicación). En una consola de administrador/root:
 
 ## Rendimiento y datos: recomendaciones
 
-- **Bloat de HTML en `email_messages` (prioridad alta).** La tabla ocupa
-  ~247 MB para 400 correos; `body_html` suma ~246,8 M de caracteres, con 245
-  correos que contienen imágenes `data:image` base64 (máximos de ~6,6 M
-  caracteres por fila). Además hay 2.094 adjuntos registrados (~282 MB) y
-  ~683 MB en archivos bajo `uploads`, con 2.010 adjuntos de tipo imagen: el
-  HTML está duplicando imágenes ya almacenadas como adjuntos. Impacto: tabla
-  caliente y respaldos de ~172 MB comprimidos. Mejora recomendada: al ingerir,
-  conservar referencias `cid:` o externalizar imágenes a adjuntos/objeto y
-  servir en el visor mediante URL autenticada, o guardar solo texto + HTML
-  acotado; para los 400 registros actuales, diseñar una limpieza por lotes con
-  prueba de aceptación del visor. No se modificaron datos del correo en esta
-  pasada porque afecta la fidelidad del visor.
+- **HTML de correos fuera de la base (resuelto).** El cuerpo HTML ya no se
+  guarda en `email_messages`: está en `data/uploads/<caseId>/<emailId>.html`
+  y la base solo conserva `body_html_path`. La tabla bajó de ~247,5 MB a
+  ~3,8 MB y el respaldo de ~172 MB a ~0,62 MB. El visor pide el HTML bajo
+  demanda con `GET /api/v1/cases/:id/emails/:emailId/html`. Queda como mejora
+  futura reducir la duplicación de imágenes dentro del HTML (las imágenes
+  `data:image` base64 siguen pesando ~235 MB en los archivos HTML, además de
+  los adjuntos): convertir esas referencias a `cid:`/URL autenticada o
+  almacenar el HTML con imágenes externas, con prueba de aceptación del visor.
+- **Archivos de correo y respaldo.** `data/uploads` no está en Git y hoy
+  tampoco en el dump lógico; el script de respaldo solo cubre MariaDB. Definir
+  copia de esa carpeta (o del volumen `uploads_data`) y su retención antes de
+  producción. En Docker, la API usa `UPLOAD_DIR=/app/uploads` con el volumen
+  `uploads_data`; en local el valor por defecto es `data/uploads` (se puede
+  cambiar con `UPLOAD_DIR`).
 - **Búsqueda textual.** Los filtros de la bandeja usan `LIKE '%texto%'`, que no
   puede usar índices B-tree. Si el volumen crece, migrar a índice `FULLTEXT`
   en `cases(subject, sender_email, sender_name, radicado)` y adaptar la
   consulta; para `radicado` puede mantenerse búsqueda por prefijo.
 - **Deduplicación por fingerprint.** Se detectó un par de filas con el mismo
   `mailbox_id` + `fingerprint` y `message_id` distinto (dos casos creados para
-  el envío duplicado `[PQRS-EXT-2026-0292]`). `messageExists` valida solo
-  `message_id_hash`; conviene consultar también `fingerprint` (y decidir si se
-  agrega restricción única tras limpiar el duplicado). No se borraron datos.
+  el envío duplicado `[PQRS-EXT-2026-0292]`). La ingesta ya consulta
+  `message_id_hash` **y** `fingerprint`, y trata `ER_DUP_ENTRY` concurrente
+  como duplicado limpiando los archivos recién escritos; el cursor avanza. No
+  se borraron los datos históricos duplicados ni se añadió restricción única
+  sobre `fingerprint`: queda pendiente decidir con negocio si se fusionan los
+  dos casos y agregar el índice único `(mailbox_id, fingerprint)`.
 - **Tokens de refresco.** Al diagnóstico había 40 filas: 28 revocadas y 12
   activas, ninguna expirada; los tokens revocados no se purgan. Añadir una
   tarea programada que elimine tokens expirados o revocados con antigüedad

@@ -8,19 +8,19 @@ El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/
 
 **V0 — Fundaciones + V1 inicial (casos y bandeja).** La base técnica está montada y verificada con typecheck, lint, pruebas y build. Existe radicación manual de casos, bandeja con filtros y riesgo de vencimiento, asignación, máquina de estados, notas, respuesta por SMTP con hilo (borrador→envío), clasificación de pendientes y generación deduplicada de alertas, con plazos **provisionales** parametrizables (15 días hábiles, meta interna de 2). Informes todavía no están implementados.
 
-| Área                                                     | Estado                                                                                                                                                                                    |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Monorepo npm (`shared`, `server`, `client`)              | Funcional                                                                                                                                                                                 |
-| API Express 5 + TypeScript, logs, errores, health checks | Funcional                                                                                                                                                                                 |
-| MariaDB 11.4: 22 tablas, migración inicial y semilla     | Migración generada; pendiente de ejecutar en un MariaDB real de este equipo                                                                                                               |
-| Autenticación JWT corto + refresh rotativo en cookie     | Funcional y probado con dobles                                                                                                                                                            |
-| RBAC y permisos compartidos                              | Funcional; matriz pendiente de validar con Discol                                                                                                                                         |
-| Gestión de usuarios (RF-30/RF-31)                        | Funcional en API y pantalla React                                                                                                                                                         |
-| Login y layout protegido                                 | Funcional                                                                                                                                                                                 |
-| Bandeja y detalle de casos                               | Funcional con datos reales (radicación, asignación, transiciones, notas, respuesta SMTP, clasificación, riesgo y alertas)                                                                 |
-| Tablero e informes                                       | Pantallas informativas; lógica en V3                                                                                                                                                      |
-| Ingesta IMAP y adjuntos                                  | Provisional: disparo manual `POST /cases/ingest-email` por lotes (`IMAP_MAX_MESSAGES_PER_RUN`, 100 por defecto), cursor UID, deduplicación por Message-ID y crudo `.eml` en `tmp/uploads` |
-| Docker Compose, Dockerfiles y CI                         | Configurados; Docker no estaba instalado en el equipo de desarrollo                                                                                                                       |
+| Área                                                     | Estado                                                                                                                                                                                                                                                                               |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Monorepo npm (`shared`, `server`, `client`)              | Funcional                                                                                                                                                                                                                                                                            |
+| API Express 5 + TypeScript, logs, errores, health checks | Funcional                                                                                                                                                                                                                                                                            |
+| MariaDB 11.4: 22 tablas, migración inicial y semilla     | Migración generada; pendiente de ejecutar en un MariaDB real de este equipo                                                                                                                                                                                                          |
+| Autenticación JWT corto + refresh rotativo en cookie     | Funcional y probado con dobles                                                                                                                                                                                                                                                       |
+| RBAC y permisos compartidos                              | Funcional; matriz pendiente de validar con Discol                                                                                                                                                                                                                                    |
+| Gestión de usuarios (RF-30/RF-31)                        | Funcional en API y pantalla React                                                                                                                                                                                                                                                    |
+| Login y layout protegido                                 | Funcional                                                                                                                                                                                                                                                                            |
+| Bandeja y detalle de casos                               | Funcional con datos reales (radicación, asignación, transiciones, notas, respuesta SMTP, clasificación, riesgo y alertas)                                                                                                                                                            |
+| Tablero e informes                                       | Pantallas informativas; lógica en V3                                                                                                                                                                                                                                                 |
+| Ingesta IMAP y adjuntos                                  | Provisional: disparo manual `POST /cases/ingest-email` por lotes (`IMAP_MAX_MESSAGES_PER_RUN`, 100 por defecto), cursor UID, deduplicación por Message-ID y huella; metadatos en MariaDB y crudos `.eml`, HTML y adjuntos en `data/uploads` (el visor descarga el HTML bajo demanda) |
+| Docker Compose, Dockerfiles y CI                         | Configurados; Docker no estaba instalado en el equipo de desarrollo                                                                                                                                                                                                                  |
 
 > **Decisiones abiertas:** plazos exactos, festivos, fórmula de alertas, cierre/reapertura, identidad de correo, matriz de permisos y fórmulas de informes. Están listadas en la revisión y no se presentan como resueltas. La base V0 no depende de ellas, pero V1 sí.
 
@@ -109,7 +109,7 @@ El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/
 
    Para que arranque con Windows como servicio, ejecuta `.\scripts\register-mariadb-service.ps1` desde una consola de administrador. El respaldo comprimido con rotación se hace con `powershell -ExecutionPolicy Bypass -File .\scripts\backup-mariadb.ps1`.
 
-   El diagnóstico y las prácticas operativas de la base están en el [runbook DBA](docs/operations/database-runbook.md).
+   El diagnóstico y las prácticas operativas de la base están en el [runbook DBA](docs/operations/database-runbook.md). Los archivos de correo (`.eml`, HTML y adjuntos) se guardan en `data\uploads`, fuera de `tmp`, y se pueden reubicar con `UPLOAD_DIR`; el respaldo lógico de MariaDB no incluye esos archivos, así que deben respaldarse junto con la base.
 
 4. Aplica el esquema y crea el administrador inicial:
 
@@ -143,22 +143,23 @@ docker compose up --build
 - La API aplica migraciones al arrancar.
 - Para crear el administrador inicial: `docker compose exec api node dist/infra/db/seed.js`.
 
-El contenedor de la base conserva los datos en el volumen `db_data`.
+El contenedor de la base conserva los datos en el volumen `db_data` y la API los archivos de correo (`.eml`, HTML y adjuntos) en el volumen `uploads_data` (`/app/uploads`).
 
 ## Scripts
 
-| Comando                           | Qué hace                                        |
-| --------------------------------- | ----------------------------------------------- |
-| `npm run dev`                     | Levanta shared en watch, API y web              |
-| `npm run build`                   | Compila shared, API y SPA                       |
-| `npm run typecheck`               | Verifica tipos en los tres paquetes             |
-| `npm run lint` / `lint:fix`       | ESLint                                          |
-| `npm run format` / `format:check` | Prettier                                        |
-| `npm test`                        | Pruebas de shared y server                      |
-| `npm run db:generate`             | Genera una migración desde el esquema           |
-| `npm run db:migrate`              | Aplica migraciones                              |
-| `npm run db:seed`                 | Crea administrador inicial y configuración base |
-| `npm run db:studio`               | Abre Drizzle Studio                             |
+| Comando                             | Qué hace                                                                          |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| `npm run dev`                       | Levanta shared en watch, API y web                                                |
+| `npm run build`                     | Compila shared, API y SPA                                                         |
+| `npm run typecheck`                 | Verifica tipos en los tres paquetes                                               |
+| `npm run lint` / `lint:fix`         | ESLint                                                                            |
+| `npm run format` / `format:check`   | Prettier                                                                          |
+| `npm test`                          | Pruebas de shared y server                                                        |
+| `npm run db:generate`               | Genera una migración desde el esquema                                             |
+| `npm run db:migrate`                | Aplica migraciones                                                                |
+| `npm run db:externalize-email-html` | Mueve el HTML histórico de correos a archivos (migración única entre 0002 y 0003) |
+| `npm run db:seed`                   | Crea administrador inicial y configuración base                                   |
+| `npm run db:studio`                 | Abre Drizzle Studio                                                               |
 
 ## API
 
@@ -169,7 +170,7 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 - Usuarios: `GET /users`, `POST /users`, `PATCH /users/:id` con permiso `admin:users`.
 - Casos: `GET /cases`, `POST /cases` (radicación manual con radicado), `GET /cases/:id`, `POST /cases/:id/assign`, `POST /cases/:id/transition`, `POST /cases/:id/notes`, `POST /cases/:id/responses` (borrador) y `POST /cases/:id/responses/:responseId/send` (envío SMTP con hilo), `POST /cases/:id/classify`, `POST /cases/alerts/run`, `POST /cases/ingest-email`; referencias en `GET /cases/clients` y `GET /cases/pqr-types`.
 - Envío SMTP: requiere `SMTP_HOST` y `SMTP_FROM` (ver `.env.example`); sin configurar responde `409`, y un fallo de entrega deja la respuesta `FAILED` con motivo y responde `502 MAIL_DELIVERY_FAILED`.
-- Hilo entrante: al ingerir, las respuestas cuyo `In-Reply-To`/`References` coincide con un caso existente se adjuntan a ese caso (`EMAIL_RECEIVED`) en vez de crear uno nuevo; el detalle muestra los correos del hilo.
+- Hilo entrante: al ingerir, las respuestas cuyo `In-Reply-To`/`References` coincide con un caso existente se adjuntan a ese caso (`EMAIL_RECEIVED`) en vez de crear uno nuevo; el detalle muestra los correos del hilo. `GET /cases/:id` expone `hasHtml` y el cuerpo HTML se obtiene bajo demanda en `GET /cases/:id/emails/:emailId/html`; el `.eml` original y los adjuntos se descargan desde sus rutas autenticadas.
 - Reglas provisionales de casos: plazo 15 días hábiles y meta interna de 2 (desde `sla_rules`/`settings`); riesgo = `AT_RISK` al 70 % de la meta interna, `GOAL_BREACHED` al pasar la meta y `OVERDUE` al pasar el plazo; pasar a `RESPONDIDA` exige una respuesta **enviada**; las alertas se deduplican por caso y umbral (70/100/OVERDUE).
 - Access token de 15 minutos en memoria; refresh opaco en cookie `httpOnly` con rotación.
 - Errores con `code`, `message`, `requestId` y `details` opcional.

@@ -36,16 +36,16 @@
 
 ### Casos y comunicaciones
 
-| Tabla                | Propósito                                                                      |
-| -------------------- | ------------------------------------------------------------------------------ |
-| `cases`              | Caso, radicado, clasificación, estado, responsable, fechas y versión optimista |
-| `case_assignments`   | Historial de asignaciones y reasignaciones con motivo                          |
-| `case_notes`         | Notas internas                                                                 |
-| `case_responses`     | Borradores, aprobación, envío y fallos de respuesta                            |
-| `response_templates` | Plantillas por cliente y tipo                                                  |
-| `email_messages`     | Mensajes entrantes y salientes, hilo y cuerpo                                  |
-| `attachments`        | Metadatos y ubicación de adjuntos; el binario vive fuera de la base            |
-| `mailboxes`          | Buzones IMAP, `UIDVALIDITY` y último UID procesado                             |
+| Tabla                | Propósito                                                                                |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| `cases`              | Caso, radicado, clasificación, estado, responsable, fechas y versión optimista           |
+| `case_assignments`   | Historial de asignaciones y reasignaciones con motivo                                    |
+| `case_notes`         | Notas internas                                                                           |
+| `case_responses`     | Borradores, aprobación, envío y fallos de respuesta                                      |
+| `response_templates` | Plantillas por cliente y tipo                                                            |
+| `email_messages`     | Mensajes entrantes y salientes, hilo, texto y rutas a archivos de correo (HTML y `.eml`) |
+| `attachments`        | Metadatos y ubicación de adjuntos; el binario vive fuera de la base                      |
+| `mailboxes`          | Buzones IMAP, `UIDVALIDITY` y último UID procesado                                       |
 
 ### Control, auditoría y operación
 
@@ -106,6 +106,10 @@ La ERS no define qué radicado asignar cuando no se identifica cliente o tipo (R
 ### Hilos de correo
 
 `thread_root_message_id` conserva el valor original; `thread_root_hash` es el índice único/consultable, porque un `VARCHAR(998)` en `utf8mb4` excede el límite de clave de InnoDB. Lo mismo aplica a `message_id_hash`.
+
+### Archivos de correo fuera de la base
+
+MariaDB guarda los metadatos consultables, el hilo, `body_text` y las rutas relativas (`raw_path`, `body_html_path` y `attachments.storage_key`). El contenido pesado —crudo `.eml`, cuerpo HTML y adjuntos— vive en el almacenamiento de archivos (`data/uploads` en local, volumen `uploads_data` en Docker). Cada correo nuevo usa `<caseId>/<emailId>.eml` y `<caseId>/<emailId>.html`, de modo que una respuesta del hilo no sobrescribe el crudo original; los adjuntos usan `<caseId>/<uuid><ext>`. La ingesta verifica duplicados por `message_id_hash` o por `fingerprint` y limpia los archivos escritos si la transacción falla. El HTML se sirve bajo demanda mediante `GET /api/v1/cases/:id/emails/:emailId/html` y se sanea en el cliente con DOMPurify antes de mostrarlo en un iframe con `sandbox`.
 
 ### Auditabilidad
 
