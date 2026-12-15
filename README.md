@@ -222,6 +222,8 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 | [ADR-030](docs/adr/0030-visor-html-defecto-pie-atenuado.md)         | Visor: HTML por defecto fiel al original, sin metadatos técnicos y pie atenuado    |
 | [ADR-031](docs/adr/0031-auditoria-alertas-automaticas.md)           | Las evaluaciones automáticas de alertas vacías no llenan la auditoría              |
 | [ADR-032](docs/adr/0032-no-leidos-tarjeta-marca-cliente.md)         | No leídos por usuario, tarjeta jerarquizada y marca por cliente (Acuacar/Surtigas) |
+| [ADR-033](docs/adr/0033-logos-marca-cliente.md)                     | Logos oficiales de Acuacar y Surtigas en `client/public/brands`                    |
+| [ADR-034](docs/adr/0034-ux-detalle-tabla-vacios.md)                 | Detalle con acciones fijas, vista de tabla en bandeja y vacíos ilustrados          |
 
 ## Seguridad
 
