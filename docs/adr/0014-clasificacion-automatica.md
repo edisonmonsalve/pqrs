@@ -42,3 +42,9 @@ Un clasificador agresivo sería peor que ninguno: del análisis del corpus (solo
 - Pruebas unitarias del clasificador (dominios, formulario, menciones y empate de marcas, palabras fuertes/medias, exclusión de «solicitud», cliente+tipo combinados), del servicio (aplicación automática con actor nulo y origen AUTO, idempotencia si ya clasificó, códigos desconocidos sin tocar el caso, sugerencia en detalle) y de la ingesta (llama al clasificador solo con sugerencia completa; un fallo del clasificador no invalida el caso creado).
 - API en vivo sobre casos pendientes reales: el detalle sugiere `ACU` por dominio+formulario en los correos del formulario, `PET` cuando el asunto dice «petición», y ningún campo cuando no hay señal — sin modificar ningún caso histórico.
 - `lint`, `format:check`, `typecheck`, `build` y `test` en verde (29 shared + 103 server).
+
+## Backfill histórico (2026-12-15)
+
+`npm run db:auto-classify-pending` (dry-run por defecto; `--apply` vía workspace: `npm run db:auto-classify-pending -w @pqr/server -- --apply`) recorre los pendientes, calcula la misma sugerencia que muestra el detalle en orden de recepción y, solo en modo apply, clasifica los de sugerencia completa con el actor de sistema.
+
+Ejecución local: 411 pendientes revisados → 63 con sugerencia completa (48 ACU/PET, 15 ACU/REC) clasificados; 279 con solo cliente sugerido (quedan pendientes con precarga en los selectores) y 69 sin señal. Verificación: segunda pasada en dry-run con 348 pendientes y 0 completas (idempotente); por API, 348 pendientes / 65 clasificados, con evento `CLASSIFIED` de origen `AUTO`, actor nulo y señales registradas. Los radicados siguen el año de recepción de cada caso.

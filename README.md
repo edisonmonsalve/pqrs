@@ -151,21 +151,22 @@ El contenedor de la base conserva los datos en el volumen `db_data` y la API los
 
 ## Scripts
 
-| Comando                             | Qué hace                                                                                                |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `npm run dev`                       | Levanta shared en watch, API y web                                                                      |
-| `npm run build`                     | Compila shared, API y SPA                                                                               |
-| `npm run typecheck`                 | Verifica tipos en los tres paquetes                                                                     |
-| `npm run lint` / `lint:fix`         | ESLint                                                                                                  |
-| `npm run format` / `format:check`   | Prettier                                                                                                |
-| `npm test`                          | Pruebas de shared y server                                                                              |
-| `npm run db:generate`               | Genera una migración desde el esquema                                                                   |
-| `npm run db:migrate`                | Aplica migraciones                                                                                      |
-| `npm run db:externalize-email-html` | Mueve el HTML histórico de correos a archivos (migración única entre 0002 y 0003)                       |
-| `npm run db:optimize-email-assets`  | Optimiza HTML histórico (`data:image` → adjuntos) y normaliza adjuntos a blobs por SHA-256; idempotente |
-| `npm run db:extract-mail-fields`    | Extrae campos etiquetados (RF-03) de correos históricos a `cases.mail_fields_json`; idempotente         |
-| `npm run db:seed`                   | Crea administrador inicial y configuración base                                                         |
-| `npm run db:studio`                 | Abre Drizzle Studio                                                                                     |
+| Comando                             | Qué hace                                                                                                                    |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                       | Levanta shared en watch, API y web                                                                                          |
+| `npm run build`                     | Compila shared, API y SPA                                                                                                   |
+| `npm run typecheck`                 | Verifica tipos en los tres paquetes                                                                                         |
+| `npm run lint` / `lint:fix`         | ESLint                                                                                                                      |
+| `npm run format` / `format:check`   | Prettier                                                                                                                    |
+| `npm test`                          | Pruebas de shared y server                                                                                                  |
+| `npm run db:generate`               | Genera una migración desde el esquema                                                                                       |
+| `npm run db:migrate`                | Aplica migraciones                                                                                                          |
+| `npm run db:externalize-email-html` | Mueve el HTML histórico de correos a archivos (migración única entre 0002 y 0003)                                           |
+| `npm run db:optimize-email-assets`  | Optimiza HTML histórico (`data:image` → adjuntos) y normaliza adjuntos a blobs por SHA-256; idempotente                     |
+| `npm run db:extract-mail-fields`    | Extrae campos etiquetados (RF-03) de correos históricos a `cases.mail_fields_json`; idempotente                             |
+| `npm run db:auto-classify-pending`  | Clasifica pendientes históricos con sugerencia completa (RF-07); dry-run por defecto, `--apply` en workspace server escribe |
+| `npm run db:seed`                   | Crea administrador inicial y configuración base                                                                             |
+| `npm run db:studio`                 | Abre Drizzle Studio                                                                                                         |
 
 ## API
 
