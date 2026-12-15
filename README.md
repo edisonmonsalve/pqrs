@@ -212,6 +212,7 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 | [ADR-020](docs/adr/0020-auditoria-global-adjuntos-salientes.md) | Visor global de auditoría y adjuntos salientes desde el hilo       |
 | [ADR-021](docs/adr/0021-auditoria-corridas-ingesta.md)          | Corridas vacías del worker no llenan la auditoría                  |
 | [ADR-022](docs/adr/0022-filtros-avanzados-bandeja-url.md)       | Bandeja con filtros avanzados persistidos en la URL                |
+| [ADR-023](docs/adr/0023-glass-ordenamiento-ui.md)               | Glass en navegación/selects, titulares Archivo y ordenamiento      |
 
 ## Seguridad
 
