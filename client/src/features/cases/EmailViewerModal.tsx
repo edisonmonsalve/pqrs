@@ -12,6 +12,7 @@ import {
   prepareEmailHtmlImages,
   replaceEmailInlineAssetUrls,
   splitEmailFooter,
+  startsWithEmailFooterMarker,
 } from '@pqr/shared';
 import {
   App as AntdApp,
@@ -61,6 +62,7 @@ td,th{padding:4px 8px;vertical-align:top}
 a{color:#0f766e}
 blockquote{border-left:3px solid #99f6e4;margin:12px 0;padding:4px 14px;color:#4b5563}
 hr{border:0;border-top:1px solid #d1d5db;margin:16px 0}
+body>hr~*{opacity:.55;font-size:.85em;color:#6b7280}
 </style>`;
 
 /** Miniatura autenticada para adjuntos-imagen; clic abre el preview de AntD. */
@@ -121,8 +123,14 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
     emailId: string;
     tab: 'text' | 'html';
   } | null>(null);
+  // Por defecto se ve el HTML tal como viene en el .eml (ADR-030); el texto
+  // plano queda a un clic. Sin HTML disponible, arranca en texto.
   const activeTab =
-    activeTabState && activeTabState.emailId === email?.id ? activeTabState.tab : 'text';
+    activeTabState && activeTabState.emailId === email?.id
+      ? activeTabState.tab
+      : email?.hasHtml
+        ? 'html'
+        : 'text';
 
   // El HTML se guarda como archivo ligero fuera de la base y solo se descarga
   // cuando el usuario abre la pestaña HTML; las imágenes embebidas se resuelven
@@ -135,7 +143,12 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
   });
 
   const bodyHtml = htmlQuery.data?.data.html ?? null;
-  const sanitizedHtml = useMemo(() => (bodyHtml ? DOMPurify.sanitize(bodyHtml) : ''), [bodyHtml]);
+  // Se conservan los <style> del remitente (iframe sandbox sin scripts):
+  // el correo se ve como viene en el .eml, no despojado de su CSS.
+  const sanitizedHtml = useMemo(
+    () => (bodyHtml ? DOMPurify.sanitize(bodyHtml, { ADD_TAGS: ['style'] }) : ''),
+    [bodyHtml],
+  );
   // Imágenes listas para verse: data-src diferido, protocolos y cid huérfanos
   // (ADR-029), antes de resolver los blobs internos autenticados.
   const preparedHtml = useMemo(() => prepareEmailHtmlImages(sanitizedHtml), [sanitizedHtml]);
@@ -203,6 +216,35 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
   const assetsFailed = Boolean(assetKey) && assetRender?.key === assetKey && assetRender.failed;
   const displayHtml = assetKey && assetRender?.key === assetKey ? assetRender.html : preparedHtml;
 
+  // El pie corporativo del remitente se atenúa (opacidad/color) para que no
+  // compita con el cuerpo del mensaje (ADR-030).
+  const displayHtmlDimmed = useMemo(() => {
+    if (!displayHtml) return displayHtml;
+    const doc = new DOMParser().parseFromString(displayHtml, 'text/html');
+    const elements = [...doc.body.querySelectorAll('*')];
+    const found = elements.find((element) =>
+      startsWithEmailFooterMarker(element.textContent ?? ''),
+    );
+    if (!found) return displayHtml;
+
+    let target: Element = found;
+    for (let i = 0; i < 3; i += 1) {
+      const parent = target.parentElement;
+      if (!parent || parent === doc.body) break;
+      const parentText = (parent.textContent ?? '').trim();
+      const targetText = (target.textContent ?? '').trim();
+      if (parent.children.length <= 3 && parentText.startsWith(targetText.slice(0, 40))) {
+        target = parent;
+      } else {
+        break;
+      }
+    }
+
+    const currentStyle = target.getAttribute('style') ?? '';
+    target.setAttribute('style', `${currentStyle};opacity:.55;font-size:.85em;color:#6b7280`);
+    return doc.body.innerHTML;
+  }, [displayHtml]);
+
   const handleDownloadError = (caught: unknown) => {
     message.error(caught instanceof ApiError ? caught.message : 'No se pudo descargar el archivo');
   };
@@ -241,20 +283,6 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
             {email.cc.length > 0 ? (
               <span>
                 <strong>Cc:</strong> {email.cc.join(', ')}
-              </span>
-            ) : null}
-            <span>
-              <strong>Envío:</strong> {formatDateTime(email.sentAt)} · <strong>Recepción:</strong>{' '}
-              {formatDateTime(email.receivedAt)}
-            </span>
-            {email.messageId ? (
-              <span>
-                <strong>Message-ID:</strong> <code>{email.messageId}</code>
-              </span>
-            ) : null}
-            {email.inReplyTo ? (
-              <span>
-                <strong>En respuesta a:</strong> <code>{email.inReplyTo}</code>
               </span>
             ) : null}
           </div>
@@ -338,7 +366,7 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
                       <iframe
                         title="Contenido HTML del correo"
                         sandbox=""
-                        srcDoc={`${EMAIL_HTML_BASE_STYLE}\n${displayHtml}`}
+                        srcDoc={`${EMAIL_HTML_BASE_STYLE}\n${displayHtmlDimmed}`}
                         style={{
                           width: '100%',
                           height: 480,
