@@ -1,4 +1,5 @@
 import {
+  BranchesOutlined,
   CalendarOutlined,
   FieldTimeOutlined,
   FileTextOutlined,
@@ -9,13 +10,15 @@ import type { Permission } from '@pqr/shared';
 import { Card, Result, Tabs, Typography } from 'antd';
 import { useState, type ReactNode } from 'react';
 import { useAuth } from '../app/AuthProvider';
+import { ClassificationTab } from '../features/admin/ClassificationTab';
 import { ClientsTab } from '../features/admin/ClientsTab';
 import { HolidaysTab } from '../features/admin/HolidaysTab';
 import { PqrTypesTab } from '../features/admin/PqrTypesTab';
 import { SlaRulesTab } from '../features/admin/SlaRulesTab';
 import { TemplatesTab } from '../features/admin/TemplatesTab';
 
-type CatalogTabKey = 'clients' | 'pqr-types' | 'sla-rules' | 'holidays' | 'templates';
+type CatalogTabKey =
+  'clients' | 'pqr-types' | 'sla-rules' | 'holidays' | 'templates' | 'classification';
 
 const TAB_CONFIG: ReadonlyArray<{
   key: CatalogTabKey;
@@ -58,6 +61,13 @@ const TAB_CONFIG: ReadonlyArray<{
     permission: 'admin:templates',
     icon: <SnippetsOutlined />,
     content: <TemplatesTab />,
+  },
+  {
+    key: 'classification',
+    label: 'Clasificación automática',
+    permission: 'admin:classification',
+    icon: <BranchesOutlined />,
+    content: <ClassificationTab />,
   },
 ];
 

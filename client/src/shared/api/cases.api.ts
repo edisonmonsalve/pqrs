@@ -9,6 +9,9 @@ import type {
   CaseResponseDto,
   CaseRisk,
   CaseStatus,
+  ClassificationParams,
+  ClassificationPreviewInput,
+  ClassificationPreviewResult,
   ClassifyCaseInput,
   ClientDto,
   CreateCaseInput,
@@ -131,6 +134,27 @@ export const casesApi = {
 
   emailHtml(caseId: string, emailId: string) {
     return apiRequest<DataResponse<CaseEmailHtmlDto>>(`/cases/${caseId}/emails/${emailId}/html`);
+  },
+
+  classificationParams() {
+    return apiRequest<DataResponse<ClassificationParams>>('/cases/classification-params');
+  },
+
+  updateClassificationParams(input: ClassificationParams) {
+    return apiRequest<DataResponse<ClassificationParams>>('/cases/classification-params', {
+      method: 'PUT',
+      body: input,
+    });
+  },
+
+  previewClassification(input: ClassificationPreviewInput) {
+    return apiRequest<DataResponse<ClassificationPreviewResult>>(
+      '/cases/classification-params/preview',
+      {
+        method: 'POST',
+        body: input,
+      },
+    );
   },
 
   assignableUsers() {

@@ -80,6 +80,9 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
   const [responseSubject, setResponseSubject] = useState('');
   const [responseBody, setResponseBody] = useState('');
   const [responseRecipients, setResponseRecipients] = useState('');
+  const [responseCc, setResponseCc] = useState('');
+  const [assignReason, setAssignReason] = useState('');
+  const [transitionNote, setTransitionNote] = useState('');
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | undefined>(undefined);
   const [appliedSnapshot, setAppliedSnapshot] = useState<{ subject: string; body: string } | null>(
     null,
@@ -108,10 +111,15 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
   };
 
   const assignMutation = useMutation({
-    mutationFn: (id: string) => casesApi.assign(caseId as string, { assigneeId: id }),
+    mutationFn: (id: string) =>
+      casesApi.assign(caseId as string, {
+        assigneeId: id,
+        ...(assignReason.trim() ? { reason: assignReason.trim() } : {}),
+      }),
     onSuccess: async () => {
       message.success('Caso asignado correctamente');
       setAssigneeId(undefined);
+      setAssignReason('');
       await invalidate();
     },
     onError: (caught) => {
@@ -123,6 +131,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
     mutationFn: (input: TransitionCaseInput) => casesApi.transition(caseId as string, input),
     onSuccess: async () => {
       message.success('Estado del caso actualizado');
+      setTransitionNote('');
       await invalidate();
     },
     onError: (caught) => {
@@ -149,17 +158,23 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
         .split(',')
         .map((email) => email.trim())
         .filter(Boolean);
+      const cc = responseCc
+        .split(',')
+        .map((email) => email.trim())
+        .filter(Boolean);
       return casesApi.createResponse(caseId as string, {
         ...(selectedTemplateId ? { templateId: selectedTemplateId } : {}),
         subject: responseSubject.trim() || `Re: ${current?.subject ?? 'Su solicitud'}`,
         bodyText: responseBody.trim(),
         recipients: recipients.length > 0 ? recipients : [current?.senderEmail ?? ''],
+        ...(cc.length > 0 ? { cc } : {}),
       });
     },
     onSuccess: async () => {
       message.success('Borrador guardado');
       setResponseBody('');
       setResponseSubject('');
+      setResponseCc('');
       setSelectedTemplateId(undefined);
       setAppliedSnapshot(null);
       await invalidate();
@@ -509,6 +524,13 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
                   Asignar
                 </Button>
               </Space.Compact>
+              <Input
+                style={{ marginTop: 8 }}
+                placeholder="Motivo de la asignación (opcional)"
+                value={assignReason}
+                onChange={(event) => setAssignReason(event.target.value)}
+                maxLength={500}
+              />
             </>
           ) : null}
 
@@ -516,6 +538,13 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
             <>
               <Divider />
               <Typography.Title level={5}>Cambiar estado</Typography.Title>
+              <Input
+                style={{ marginBottom: 10 }}
+                placeholder="Motivo del cambio (obligatorio para reabrir)"
+                value={transitionNote}
+                onChange={(event) => setTransitionNote(event.target.value)}
+                maxLength={500}
+              />
               <Space wrap>
                 {nextStatuses.map((status) => (
                   <Popconfirm
@@ -523,9 +552,17 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
                     title={`¿Pasar a ${CASE_STATUS_LABELS[status]}?`}
                     okText="Sí, cambiar"
                     cancelText="Cancelar"
-                    onConfirm={() => transitionMutation.mutate({ toStatus: status })}
+                    onConfirm={() =>
+                      transitionMutation.mutate({
+                        toStatus: status,
+                        ...(transitionNote.trim() ? { note: transitionNote.trim() } : {}),
+                      })
+                    }
                   >
-                    <Button loading={transitionMutation.isPending}>
+                    <Button
+                      loading={transitionMutation.isPending}
+                      disabled={status === 'REABIERTA' && transitionNote.trim().length < 3}
+                    >
                       {CASE_STATUS_LABELS[status]}
                     </Button>
                   </Popconfirm>
@@ -716,6 +753,11 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
                 placeholder={`Destinatarios separados por coma (predeterminado: ${detail.senderEmail})`}
                 value={responseRecipients}
                 onChange={(event) => setResponseRecipients(event.target.value)}
+              />
+              <Input
+                placeholder="CC (opcional, separados por coma)"
+                value={responseCc}
+                onChange={(event) => setResponseCc(event.target.value)}
               />
               <Input.TextArea
                 rows={4}
