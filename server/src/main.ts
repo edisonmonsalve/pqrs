@@ -11,6 +11,7 @@ const server = createServer(app);
 
 server.listen(env.PORT, () => {
   logger.info({ port: env.PORT, nodeEnv: env.NODE_ENV }, 'PQR API escuchando');
+  container.mailIngestWorker.start();
 });
 
 let shuttingDown = false;
@@ -35,9 +36,10 @@ async function shutdown(signal: string): Promise<void> {
     }
 
     try {
+      await container.mailIngestWorker.stop();
       await closeDb();
     } catch (dbError) {
-      logger.error({ err: dbError }, 'Error al cerrar la conexión a la base de datos');
+      logger.error({ err: dbError }, 'Error durante el apagado ordenado (worker o base de datos)');
       process.exitCode = 1;
     }
 

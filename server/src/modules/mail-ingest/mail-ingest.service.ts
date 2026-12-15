@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import type { AuthUser } from '@pqr/shared';
 import type { Clock } from '../../infra/clock.js';
 import { isDuplicateEntryError } from '../../infra/db/errors.js';
 import { conflict } from '../../infra/http/errors.js';
@@ -14,11 +13,15 @@ import {
 import { sha256Hex } from './mail-parser.js';
 import type {
   AttachmentStorage,
+  IngestActor,
   IngestRunResult,
   MailIngestRepository,
   MailSource,
   ParsedInboundEmail,
 } from './mail-ingest.types.js';
+
+/** Actor de las corridas del worker programado: sin usuario ni rol. */
+export const SYSTEM_INGEST_ACTOR: IngestActor = { id: null, role: null };
 
 export interface MailIngestServiceDeps {
   source: MailSource;
@@ -44,10 +47,11 @@ function validDateOrNull(value: Date | null): Date | null {
 }
 
 /**
- * Ingesta IMAP provisional disparada manualmente (endpoint), alineada con el
- * ADR-007: cursor UID por buzón, idempotencia por Message-ID con huella de
- * respaldo, crudo .eml y adjuntos en almacenamiento local y casos en
- * cuarentena «por clasificar». El worker programado reemplazará el disparo.
+ * Ingesta IMAP alineada con el ADR-007: cursor UID por buzón, idempotencia
+ * por Message-ID con huella de respaldo, crudo .eml y adjuntos en
+ * almacenamiento local y casos en cuarentena «por clasificar». Se dispara
+ * manualmente (endpoint) o desde el worker programado (SYSTEM_INGEST_ACTOR,
+ * ver ADR-012); la auditoría distingue el origen (MANUAL/SCHEDULED).
  */
 export class MailIngestService {
   private readonly source: MailSource;
@@ -66,7 +70,11 @@ export class MailIngestService {
     this.maxMessagesPerRun = Math.max(1, Math.trunc(deps.maxMessagesPerRun));
   }
 
-  async run(actor: AuthUser, context: AuditContext): Promise<IngestRunResult> {
+  get isConfigured(): boolean {
+    return this.source.isConfigured;
+  }
+
+  async run(actor: IngestActor, context: AuditContext): Promise<IngestRunResult> {
     if (!this.source.isConfigured) {
       throw conflict(
         'Ingesta IMAP no configurada: define IMAP_HOST, IMAP_USER e IMAP_PASSWORD en el entorno',
@@ -118,7 +126,7 @@ export class MailIngestService {
       action: 'EMAIL_INGEST_RUN',
       entityType: 'mailbox',
       entityId: mailbox.id,
-      after: result,
+      after: { ...result, origin: actor.id ? 'MANUAL' : 'SCHEDULED' },
       ...context,
     });
 
@@ -145,7 +153,7 @@ export class MailIngestService {
   private async ingestMessage(
     message: ParsedInboundEmail,
     mailboxId: string,
-    actor: AuthUser,
+    actor: IngestActor,
     context: AuditContext,
   ): Promise<'created' | 'attached' | 'duplicate'> {
     const fingerprint = sha256Hex(

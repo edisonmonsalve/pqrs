@@ -5,7 +5,7 @@ import type { Clock } from '../../infra/clock.js';
 import type { AuditEventInput, AuditWriter } from '../audit/audit.types.js';
 import { blobStorageKey } from './mail-assets.js';
 import { sha256Hex } from './mail-parser.js';
-import { MailIngestService } from './mail-ingest.service.js';
+import { MailIngestService, SYSTEM_INGEST_ACTOR } from './mail-ingest.service.js';
 import type {
   AttachmentStorage,
   MailIngestRepository,
@@ -213,6 +213,23 @@ describe('MailIngestService', () => {
     // Raw .eml + HTML + adjunto del creado con HTML + raw .eml del plano = 4 archivos.
     expect(storage.files.size).toBe(4);
     expect(audit.events.at(-1)?.action).toBe('EMAIL_INGEST_RUN');
+  });
+
+  it('runs with the system actor (scheduled worker) recording null actor and SCHEDULED origin', async () => {
+    const { service, repository, audit } = makeService([makeMessage({})]);
+
+    const result = await service.run(SYSTEM_INGEST_ACTOR, {
+      userAgent: 'pqr-mail-ingest-worker',
+      requestId: 'ingest-worker-test',
+    });
+
+    expect(result).toMatchObject({ scanned: 1, created: 1 });
+    expect(repository.created[0]?.actorUserId).toBeNull();
+    expect(repository.created[0]?.actorRole).toBeNull();
+    const event = audit.events.at(-1);
+    expect(event?.actorUserId).toBeNull();
+    expect(event?.actorRole).toBeNull();
+    expect(event?.after).toMatchObject({ origin: 'SCHEDULED' });
   });
 
   it('skips duplicates by content fingerprint even when the Message-ID differs', async () => {

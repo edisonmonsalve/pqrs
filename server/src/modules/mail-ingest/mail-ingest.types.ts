@@ -74,9 +74,18 @@ export interface NewIngestedCaseData {
     storageKey: string;
     sha256: string;
   }>;
-  actorUserId: string;
-  actorRole: Role;
+  actorUserId: string | null;
+  actorRole: Role | null;
   context: AuditContext;
+}
+
+/**
+ * Quién dispara una corrida de ingesta: un usuario autenticado (disparo
+ * manual) o el sistema (worker programado, sin usuario: ambos campos nulos).
+ */
+export interface IngestActor {
+  id: string | null;
+  role: Role | null;
 }
 
 export interface MailIngestRepository {

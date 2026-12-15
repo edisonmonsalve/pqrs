@@ -16,6 +16,8 @@ import {
   FsAttachmentStorage,
 } from './modules/mail-ingest/mail-ingest.repository.js';
 import { MailIngestService } from './modules/mail-ingest/mail-ingest.service.js';
+import { MailIngestWorker } from './modules/mail-ingest/mail-ingest.worker.js';
+import { logger } from './infra/logger.js';
 import { DrizzleTermRepository } from './modules/terms/term.repository.js';
 import { TermService } from './modules/terms/term.service.js';
 import { DrizzleTemplateRepository } from './modules/templates/template.repository.js';
@@ -84,6 +86,13 @@ export function createContainer() {
     maxMessagesPerRun: env.IMAP_MAX_MESSAGES_PER_RUN,
   });
 
+  const mailIngestWorker = new MailIngestWorker({
+    runner: mailIngestService,
+    intervalMs: env.IMAP_POLL_INTERVAL_SECONDS * 1000,
+    enabled: env.IMAP_WORKER_ENABLED,
+    logger,
+  });
+
   return {
     authService,
     userService,
@@ -91,6 +100,7 @@ export function createContainer() {
     termService,
     templateService,
     mailIngestService,
+    mailIngestWorker,
     checkDatabase,
   };
 }
