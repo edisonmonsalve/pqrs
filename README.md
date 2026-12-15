@@ -224,6 +224,7 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 | [ADR-032](docs/adr/0032-no-leidos-tarjeta-marca-cliente.md)         | No leídos por usuario, tarjeta jerarquizada y marca por cliente (Acuacar/Surtigas) |
 | [ADR-033](docs/adr/0033-logos-marca-cliente.md)                     | Logos oficiales de Acuacar y Surtigas en `client/public/brands`                    |
 | [ADR-034](docs/adr/0034-ux-detalle-tabla-vacios.md)                 | Detalle con acciones fijas, vista de tabla en bandeja y vacíos ilustrados          |
+| [ADR-035](docs/adr/0035-tarjeta-premium-superficies-glass.md)       | Tarjeta premium por marca y superficies glass en toda la interfaz                  |
 
 ## Seguridad
 
