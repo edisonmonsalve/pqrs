@@ -218,6 +218,7 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 | [ADR-026](docs/adr/0026-cierre-automatico-al-enviar.md)             | Cierre automático al enviar, asignación por defecto y reapertura al responder      |
 | [ADR-027](docs/adr/0027-plantillas-oficiales-informe-xlsx-visor.md) | Textos oficiales v1, informe XLSX/PDF y visor de correo rediseñado                 |
 | [ADR-028](docs/adr/0028-visor-correo-tipografia-pie-imagenes.md)    | Visor: tipografía de correo, pie corporativo separado e imágenes de adjuntos       |
+| [ADR-029](docs/adr/0029-imagenes-html-visor.md)                     | Imágenes del HTML del correo visibles en el visor                                  |
 
 ## Seguridad
 
