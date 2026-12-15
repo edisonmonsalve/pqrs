@@ -23,6 +23,7 @@ El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/
 | Tablero e informes                                       | Pantallas informativas; lógica en V3                                                                                                                                                                                                                                                                                                                     |
 | Ingesta IMAP y adjuntos                                  | Disparo manual `POST /cases/ingest-email` y worker programado opt-in (`IMAP_WORKER_ENABLED`, `IMAP_POLL_INTERVAL_SECONDS`) por lotes (`IMAP_MAX_MESSAGES_PER_RUN`, 100 por defecto), cursor UID, deduplicación por Message-ID y huella; metadatos en MariaDB y crudos `.eml`, HTML y adjuntos en `data/uploads` (el visor descarga el HTML bajo demanda) |
 | Campos etiquetados del correo (RF-03)                    | Extractor del formato Acuacar (póliza, documento, nombre, correo, dirección, teléfono, descripción) al ingerir y por backfill (`db:extract-mail-fields`); se guardan en `cases.mail_fields_json` con faltantes calculados y se muestran en el detalle. El formato de Surtigas sigue pendiente de análisis                                                |
+| Clasificación automática (RF-07)                         | Al ingerir, si hay señales explícitas y sin ambigüedad de cliente (dominio/formulario/marca) y tipo (palabra del proceso), el caso nace clasificado con radicado y plazos (`classificationOrigin: AUTO`); si falta algo, queda pendiente con la sugerencia precargada en el detalle (`classificationSuggestion`)                                         |
 | Docker Compose, Dockerfiles y CI                         | Configurados; Docker no estaba instalado en el equipo de desarrollo                                                                                                                                                                                                                                                                                      |
 
 > **Decisiones abiertas:** plazos exactos, festivos, fórmula de alertas, cierre/reapertura, identidad de correo, matriz de permisos y fórmulas de informes. Están listadas en la revisión y no se presentan como resueltas. La base V0 no depende de ellas, pero V1 sí.
@@ -199,6 +200,7 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 | [ADR-011](docs/adr/0011-plantillas-respuesta.md)         | Plantillas de respuesta con variables (RF-19) |
 | [ADR-012](docs/adr/0012-worker-ingesta-programada.md)    | Worker programado de ingesta IMAP             |
 | [ADR-013](docs/adr/0013-extractor-campos-etiquetados.md) | Extractor de campos etiquetados (RF-03)       |
+| [ADR-014](docs/adr/0014-clasificacion-automatica.md)     | Clasificación automática conservadora (RF-07) |
 
 ## Seguridad
 
