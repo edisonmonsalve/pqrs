@@ -108,7 +108,7 @@ export interface CaseAssignmentRecord {
   id: string;
   assigneeId: string;
   assigneeName: string | null;
-  assignedById: string;
+  assignedById: string | null;
   reason: string | null;
   assignedAt: Date;
   unassignedAt: Date | null;
@@ -265,8 +265,8 @@ export interface CreateCaseData {
 export interface AssignCaseData {
   caseId: string;
   assigneeId: string;
-  assignedById: string;
-  actorRole: Role;
+  assignedById: string | null;
+  actorRole: Role | null;
   reason: string | null;
   nextStatus: CaseStatus;
   previousAssigneeId: string | null;
@@ -277,8 +277,8 @@ export interface AssignCaseData {
 export interface TransitionCaseData {
   caseId: string;
   toStatus: CaseStatus;
-  actorUserId: string;
-  actorRole: Role;
+  actorUserId: string | null;
+  actorRole: Role | null;
   note: string | null;
   closedAt?: Date;
   reopenedAt?: Date;

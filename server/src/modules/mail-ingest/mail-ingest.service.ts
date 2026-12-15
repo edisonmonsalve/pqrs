@@ -14,6 +14,7 @@ import { extractMailFields } from './mail-fields.js';
 import { sha256Hex } from './mail-parser.js';
 import { suggestClassification } from '../cases/case-classifier.js';
 import type {
+  AlertsPort,
   AttachmentStorage,
   AutoClassifierPort,
   ClassificationParamsProvider,
@@ -38,6 +39,8 @@ export interface MailIngestServiceDeps {
   autoClassifier?: AutoClassifierPort;
   /** Parámetros vigentes editables en la interfaz (ADR-019); defectos si falta. */
   classificationParamsProvider?: ClassificationParamsProvider;
+  /** Evaluación de alertas tras cada corrida (ADR-025); opcional en pruebas. */
+  alertsPort?: AlertsPort;
 }
 
 interface PreparedAttachment {
@@ -70,6 +73,7 @@ export class MailIngestService {
   private readonly maxMessagesPerRun: number;
   private readonly autoClassifier: AutoClassifierPort | null;
   private readonly classificationParamsProvider: ClassificationParamsProvider | null;
+  private readonly alertsPort: AlertsPort | null;
 
   constructor(deps: MailIngestServiceDeps) {
     this.source = deps.source;
@@ -80,6 +84,7 @@ export class MailIngestService {
     this.maxMessagesPerRun = Math.max(1, Math.trunc(deps.maxMessagesPerRun));
     this.autoClassifier = deps.autoClassifier ?? null;
     this.classificationParamsProvider = deps.classificationParamsProvider ?? null;
+    this.alertsPort = deps.alertsPort ?? null;
   }
 
   get isConfigured(): boolean {
@@ -146,6 +151,17 @@ export class MailIngestService {
         after: { ...result, origin: actor.id ? 'MANUAL' : 'SCHEDULED' },
         ...context,
       });
+    }
+
+    // Alertas automáticas tras cada corrida (ADR-025): el riesgo evoluciona
+    // con el tiempo aunque no llegue correo nuevo. Un fallo aquí no invalida
+    // la ingesta ya confirmada ni el avance del cursor.
+    if (this.alertsPort) {
+      try {
+        await this.alertsPort.generateAlerts(actor, context);
+      } catch {
+        // La evaluación manual/programada externa sigue disponible.
+      }
     }
 
     return result;

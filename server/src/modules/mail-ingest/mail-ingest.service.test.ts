@@ -172,11 +172,23 @@ class FakeAutoClassifier {
   }
 }
 
+class FakeAlertsPort {
+  calls = 0;
+  shouldThrow = false;
+
+  async generateAlerts(): Promise<unknown> {
+    this.calls += 1;
+    if (this.shouldThrow) throw new Error('alertas no disponibles');
+    return { scanned: 0, created: 0, skipped: 0 };
+  }
+}
+
 function makeService(
   messages: ParsedInboundEmail[],
   configured = true,
   maxMessagesPerRun = 100,
   autoClassifier?: FakeAutoClassifier,
+  alertsPort?: FakeAlertsPort,
 ) {
   const repository = new FakeRepository();
   const storage = new FakeStorage();
@@ -189,6 +201,7 @@ function makeService(
     clock: fixedClock,
     maxMessagesPerRun,
     ...(autoClassifier ? { autoClassifier } : {}),
+    ...(alertsPort ? { alertsPort } : {}),
   });
   return { service, repository, storage, audit };
 }
@@ -267,6 +280,19 @@ describe('MailIngestService', () => {
     const event = manual.audit.events.at(-1);
     expect(event?.action).toBe('EMAIL_INGEST_RUN');
     expect(event?.after).toMatchObject({ scanned: 0, origin: 'MANUAL' });
+  });
+
+  it('evaluates alerts after every run and survives alert failures (ADR-025)', async () => {
+    const alertsPort = new FakeAlertsPort();
+    const empty = makeService([], true, 100, undefined, alertsPort);
+    await empty.service.run(SYSTEM_INGEST_ACTOR, {});
+    expect(alertsPort.calls).toBe(1);
+
+    alertsPort.shouldThrow = true;
+    const withMessage = makeService([makeMessage({})], true, 100, undefined, alertsPort);
+    const result = await withMessage.service.run(actor, {});
+    expect(result.created).toBe(1);
+    expect(alertsPort.calls).toBe(2);
   });
 
   it('extracts labeled mail fields (RF-03) into the ingested case data', async () => {

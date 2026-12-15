@@ -705,7 +705,7 @@ describe('CaseService', () => {
   });
 
   it('requires a sent response before transitioning to RESPONDIDA', async () => {
-    const { service, audit, mailer } = makeService();
+    const { service, repository, audit, mailer } = makeService();
     const created = await createSampleCase(service);
     await service.assign(created.id, { assigneeId: ASSIGNEE_ID }, coordinator, {});
     await service.transition(created.id, { toStatus: 'EN_GESTION' }, coordinator, {});
@@ -740,13 +740,13 @@ describe('CaseService', () => {
     expect(mailer.sent[0]?.messageId).toMatch(/^<[^@]+@discol\.test>$/);
     expect(audit.events.at(-1)?.action).toBe('RESPONSE_SENT');
 
-    const transitioned = await service.transition(
-      created.id,
-      { toStatus: 'RESPONDIDA' },
-      coordinator,
-      {},
-    );
-    expect(transitioned.status).toBe('RESPONDIDA');
+    // ADR-025: enviar mueve el caso solo a RESPONDIDA (sin gesto manual);
+    // repetir la transición manual ya no aplica.
+    expect(repository.cases.get(created.id)?.status).toBe('RESPONDIDA');
+    expect(audit.events.at(-1)?.after).toMatchObject({ autoTransitionedTo: 'RESPONDIDA' });
+    await expect(
+      service.transition(created.id, { toStatus: 'RESPONDIDA' }, coordinator, {}),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
   it('sends thread attachments selected at draft creation (outgoing attachments)', async () => {
@@ -1116,6 +1116,54 @@ describe('CaseService', () => {
       ),
     ).resolves.toBe(false);
     expect(repository.cases.get(other.id)?.classificationStatus).toBe('PENDING');
+  });
+
+  it('auto-assigns by least open load after classifying when enabled (ADR-025)', async () => {
+    const { service, repository, audit } = makeService();
+    const { DEFAULT_CLASSIFICATION_PARAMS } = await import('@pqr/shared');
+    repository.settings.set('classification_params', {
+      ...structuredClone(DEFAULT_CLASSIFICATION_PARAMS),
+      autoAssignEnabled: true,
+    });
+    // Segundo auxiliar sin casos abiertos: debe ganar la asignación.
+    repository.users.set('88888888-8888-4888-8888-888888888888', {
+      id: '88888888-8888-4888-8888-888888888888',
+      email: 'libre@discol.test',
+      fullName: 'Auxiliar Libre',
+      role: 'AUXILIAR',
+    });
+    // El auxiliar base ya tiene un caso abierto (carga 1); el libre tiene 0.
+    const busy = await createSampleCase(service);
+    const busyStored = repository.cases.get(busy.id);
+    if (busyStored) {
+      busyStored.assigneeId = ASSIGNEE_ID;
+      busyStored.status = 'EN_GESTION';
+    }
+
+    const pending = await createSampleCase(service);
+    const stored = repository.cases.get(pending.id);
+    if (stored) {
+      stored.classificationStatus = 'PENDING';
+      stored.radicado = null;
+      stored.clientId = null;
+      stored.pqrTypeId = null;
+      stored.deadlineAt = null;
+      stored.internalGoalAt = null;
+      stored.assigneeId = null;
+      stored.status = 'RADICADA';
+    }
+
+    const classified = await service.classify(
+      pending.id,
+      { clientId: CLIENT_ID, pqrTypeId: TYPE_ID },
+      coordinator,
+      {},
+    );
+
+    expect(classified.assigneeId).toBe('88888888-8888-4888-8888-888888888888');
+    expect(classified.status).toBe('ASIGNADA');
+    const assignEvent = audit.events.find((event) => event.action === 'CASE_ASSIGNED');
+    expect(assignEvent?.after).toMatchObject({ assignmentOrigin: 'AUTO' });
   });
 
   it('exposes a classification suggestion in the case detail', async () => {

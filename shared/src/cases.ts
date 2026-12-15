@@ -287,7 +287,7 @@ export interface CaseAssignmentDto {
   id: string;
   assigneeId: string;
   assigneeName: string | null;
-  assignedById: string;
+  assignedById: string | null;
   reason: string | null;
   assignedAt: string;
   unassignedAt: string | null;

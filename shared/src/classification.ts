@@ -41,6 +41,8 @@ export const classificationParamsSchema = z.object({
     mentionCap: z.number().int().min(0).max(20),
   }),
   formSignalEnabled: z.boolean(),
+  // Asignación automática por menor carga tras clasificar (ADR-025).
+  autoAssignEnabled: z.boolean().default(false),
   brands: z
     .array(
       z.object({
@@ -70,6 +72,7 @@ export const DEFAULT_CLASSIFICATION_PARAMS: ClassificationParams = {
   typeMinScore: 3,
   weights: { domain: 4, form: 4, mailbox: 3, mentionCap: 4 },
   formSignalEnabled: true,
+  autoAssignEnabled: false,
   brands: [
     { code: 'ACU', brand: 'acuacar', domains: ['acuacar.com'] },
     { code: 'SUR', brand: 'surtigas', domains: ['surtigas.com', 'surtigas.co'] },

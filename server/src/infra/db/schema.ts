@@ -257,9 +257,10 @@ export const caseAssignments = mysqlTable(
     assigneeId: char('assignee_id', { length: 36 })
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
-    assignedById: char('assigned_by_id', { length: 36 })
-      .notNull()
-      .references(() => users.id, { onDelete: 'restrict' }),
+    // Nullable: la asignación automática del sistema no tiene usuario actor.
+    assignedById: char('assigned_by_id', { length: 36 }).references(() => users.id, {
+      onDelete: 'set null',
+    }),
     reason: varchar('reason', { length: 500 }),
     assignedAt: datetime('assigned_at', { fsp: 3 })
       .notNull()

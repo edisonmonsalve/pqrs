@@ -92,6 +92,11 @@ export interface IngestActor {
 
 export type ClassificationParamsProvider = () => Promise<ClassificationParams>;
 
+/** Puerto de alertas automáticas tras cada corrida (ADR-025). */
+export interface AlertsPort {
+  generateAlerts(actor: IngestActor, context: AuditContext): Promise<unknown>;
+}
+
 /** Puerto de clasificación automática (RF-07) que la ingesta invoca tras crear el caso. */
 export interface AutoClassifierPort {
   classifyAutomatically(

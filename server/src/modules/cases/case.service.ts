@@ -53,6 +53,7 @@ import { blobStorageKey } from '../mail-ingest/mail-assets.js';
 import { sha256Hex } from '../mail-ingest/mail-parser.js';
 import { suggestClassification } from './case-classifier.js';
 import type {
+  AssignableUserRecord,
   CaseRecord,
   CaseRepository,
   CaseResponseRecord,
@@ -479,13 +480,33 @@ export class CaseService {
       throw notFound('Usuario asignado no encontrado o inactivo');
     }
 
+    const updated = await this.doAssign(
+      current,
+      assignee,
+      actor,
+      input.reason ?? null,
+      'MANUAL',
+      context,
+    );
+
+    return toCaseDto(updated);
+  }
+
+  private async doAssign(
+    current: CaseRecord,
+    assignee: AssignableUserRecord,
+    actor: ClassificationActor,
+    reason: string | null,
+    origin: 'MANUAL' | 'AUTO',
+    context: AuditContext,
+  ): Promise<CaseRecord> {
     const nextStatus = current.status === 'RADICADA' ? 'ASIGNADA' : current.status;
     const updated = await this.cases.assign({
       caseId: current.id,
       assigneeId: assignee.id,
       assignedById: actor.id,
       actorRole: actor.role,
-      reason: input.reason ?? null,
+      reason,
       nextStatus,
       previousAssigneeId: current.assigneeId,
       at: this.clock.now(),
@@ -499,11 +520,62 @@ export class CaseService {
       entityType: 'case',
       entityId: updated.id,
       before: { assigneeId: current.assigneeId, status: current.status },
-      after: { assigneeId: assignee.id, status: updated.status },
+      after: {
+        assigneeId: assignee.id,
+        status: updated.status,
+        assignmentOrigin: origin,
+      },
       ...context,
     });
 
-    return toCaseDto(updated);
+    return updated;
+  }
+
+  /**
+   * Asignación automática por menor carga tras clasificar (ADR-025), solo si
+   * el parámetro está activo y el caso no tiene responsable. Nunca rompe la
+   * clasificación: cualquier fallo deja el caso asignable manualmente.
+   */
+  private async maybeAutoAssign(
+    record: CaseRecord,
+    actor: ClassificationActor,
+    context: AuditContext,
+  ): Promise<CaseRecord> {
+    if (record.assigneeId || isClosedStatus(record.status)) return record;
+
+    try {
+      const params = await this.getClassificationParams();
+      if (!params.autoAssignEnabled) return record;
+
+      const candidates = await this.cases.listAssignableUsers();
+      if (candidates.length === 0) return record;
+
+      const openCases = await this.cases.listOpenCases();
+      const loadByUser = new Map<string, number>();
+      for (const open of openCases) {
+        if (open.assigneeId) {
+          loadByUser.set(open.assigneeId, (loadByUser.get(open.assigneeId) ?? 0) + 1);
+        }
+      }
+
+      let best = candidates[0]!;
+      for (const candidate of candidates) {
+        if ((loadByUser.get(candidate.id) ?? 0) < (loadByUser.get(best.id) ?? 0)) {
+          best = candidate;
+        }
+      }
+
+      return await this.doAssign(
+        record,
+        best,
+        actor,
+        'Asignación automática por menor carga',
+        'AUTO',
+        context,
+      );
+    } catch {
+      return record;
+    }
   }
 
   async transition(
@@ -903,13 +975,41 @@ export class CaseService {
       context,
     });
 
+    // Automatización (ADR-025): al enviar con éxito el caso pasa solo a
+    // RESPONDIDA, sin el gesto manual de transición. El cierre sigue manual.
+    let autoTransitioned = false;
+    if (
+      current.status !== 'RESPONDIDA' &&
+      current.status !== 'CERRADA' &&
+      canTransition(current.status, 'RESPONDIDA')
+    ) {
+      try {
+        await this.cases.transition({
+          caseId: current.id,
+          toStatus: 'RESPONDIDA',
+          actorUserId: actor.id,
+          actorRole: actor.role,
+          note: 'Paso automático a Respondida al enviar la respuesta (RF-22)',
+          at,
+          context,
+        });
+        autoTransitioned = true;
+      } catch {
+        // El envío ya quedó registrado; el estado lo ajusta operación.
+      }
+    }
+
     await this.audit.record({
       actorUserId: actor.id,
       actorRole: actor.role,
       action: 'RESPONSE_SENT',
       entityType: 'case',
       entityId: current.id,
-      after: { responseId: response.id, providerMessageId },
+      after: {
+        responseId: response.id,
+        providerMessageId,
+        ...(autoTransitioned ? { autoTransitionedTo: 'RESPONDIDA' } : {}),
+      },
       ...context,
     });
 
@@ -1114,7 +1214,8 @@ export class CaseService {
       ...context,
     });
 
-    return toCaseDto(updated, null);
+    const assigned = await this.maybeAutoAssign(updated, actor, context);
+    return toCaseDto(assigned, null);
   }
 
   /**
@@ -1223,7 +1324,7 @@ export class CaseService {
    * ejecutar de nuevo no crea duplicados. Pensado para correrse por
    * endpoint manual (Coordinador) o por un trabajo programado externo.
    */
-  async generateAlerts(actor: AuthUser, context: AuditContext): Promise<AlertRunDto> {
+  async generateAlerts(actor: ClassificationActor, context: AuditContext): Promise<AlertRunDto> {
     const openCases = await this.cases.listOpenCases();
     const years = openCases.flatMap((record) => [
       record.receivedAt.getUTCFullYear(),
