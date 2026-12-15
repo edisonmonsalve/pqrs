@@ -1,17 +1,14 @@
-import { DownloadOutlined, PaperClipOutlined } from '@ant-design/icons';
+import {
+  CodeOutlined,
+  CopyOutlined,
+  DownloadOutlined,
+  FileTextOutlined,
+  GlobalOutlined,
+  PaperClipOutlined,
+} from '@ant-design/icons';
 import type { CaseEmailDto } from '@pqr/shared';
 import { findEmailInlineAssetIds, replaceEmailInlineAssetUrls } from '@pqr/shared';
-import {
-  App as AntdApp,
-  Button,
-  Descriptions,
-  Modal,
-  Space,
-  Spin,
-  Tabs,
-  Tag,
-  Typography,
-} from 'antd';
+import { App as AntdApp, Avatar, Button, Modal, Space, Spin, Tabs, Tag, Typography } from 'antd';
 import DOMPurify from 'dompurify';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -23,6 +20,14 @@ interface EmailViewerModalProps {
   caseId: string | null;
   email: CaseEmailDto | null;
   onClose(): void;
+}
+
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('');
 }
 
 export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalProps) {
@@ -123,39 +128,46 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
     >
       {email && caseId ? (
         <div>
-          <div className="email-viewer__band">
-            <span>
-              {email.fromName ? `${email.fromName} · ` : ''}
-              {email.fromEmail}
-            </span>
-            <Tag color={email.direction === 'INBOUND' ? 'blue' : 'success'}>
-              {email.direction === 'INBOUND' ? 'Entrante' : 'Enviada'}
-            </Tag>
+          <div className="email-viewer__head">
+            <Avatar size={44} className="email-viewer__avatar">
+              {initials(email.fromName ?? email.fromEmail)}
+            </Avatar>
+            <div className="email-viewer__who">
+              <div className="email-viewer__name">{email.fromName ?? email.fromEmail}</div>
+              <div className="email-viewer__addr">{email.fromEmail}</div>
+            </div>
+            <div className="email-viewer__when">
+              <Tag color={email.direction === 'INBOUND' ? 'blue' : 'success'}>
+                {email.direction === 'INBOUND' ? 'Entrante' : 'Enviada'}
+              </Tag>
+              <div style={{ marginTop: 6 }}>{formatDateTime(email.receivedAt ?? email.sentAt)}</div>
+            </div>
           </div>
-          <Descriptions bordered size="small" column={2} style={{ marginBottom: 16 }}>
-            <Descriptions.Item label="De">
-              {email.fromName ? `${email.fromName} · ` : ''}
-              {email.fromEmail}
-            </Descriptions.Item>
-            <Descriptions.Item label="Para">{email.to.join(', ') || '—'}</Descriptions.Item>
+
+          <div className="email-viewer__meta">
+            <span>
+              <strong>Para:</strong> {email.to.join(', ') || '—'}
+            </span>
             {email.cc.length > 0 ? (
-              <Descriptions.Item label="Cc">{email.cc.join(', ')}</Descriptions.Item>
+              <span>
+                <strong>Cc:</strong> {email.cc.join(', ')}
+              </span>
             ) : null}
-            <Descriptions.Item label="Fecha de envío">
-              {formatDateTime(email.sentAt)}
-            </Descriptions.Item>
-            <Descriptions.Item label="Fecha de recepción">
+            <span>
+              <strong>Envío:</strong> {formatDateTime(email.sentAt)} · <strong>Recepción:</strong>{' '}
               {formatDateTime(email.receivedAt)}
-            </Descriptions.Item>
-            <Descriptions.Item label="Message-ID" span={2}>
-              {email.messageId ?? '—'}
-            </Descriptions.Item>
-            {email.inReplyTo ? (
-              <Descriptions.Item label="En respuesta a" span={2}>
-                {email.inReplyTo}
-              </Descriptions.Item>
+            </span>
+            {email.messageId ? (
+              <span>
+                <strong>Message-ID:</strong> <code>{email.messageId}</code>
+              </span>
             ) : null}
-          </Descriptions>
+            {email.inReplyTo ? (
+              <span>
+                <strong>En respuesta a:</strong> <code>{email.inReplyTo}</code>
+              </span>
+            ) : null}
+          </div>
 
           <Tabs
             activeKey={activeTab}
@@ -167,16 +179,41 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
             items={[
               {
                 key: 'text',
-                label: 'Texto plano',
+                label: (
+                  <span>
+                    <FileTextOutlined /> Texto plano
+                  </span>
+                ),
                 children: (
-                  <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', marginBottom: 0 }}>
-                    {email.bodyText ?? '(sin versión de texto plano)'}
-                  </Typography.Paragraph>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+                      <Button
+                        size="small"
+                        icon={<CopyOutlined />}
+                        disabled={!email.bodyText}
+                        onClick={() => {
+                          void navigator.clipboard
+                            .writeText(email.bodyText ?? '')
+                            .then(() => message.success('Texto copiado'))
+                            .catch(() => message.error('No se pudo copiar el texto'));
+                        }}
+                      >
+                        Copiar texto
+                      </Button>
+                    </div>
+                    <div className="email-body-text">
+                      {email.bodyText ?? '(sin versión de texto plano)'}
+                    </div>
+                  </div>
                 ),
               },
               {
                 key: 'html',
-                label: 'HTML',
+                label: (
+                  <span>
+                    <CodeOutlined /> HTML
+                  </span>
+                ),
                 children: !email.hasHtml ? (
                   <Typography.Text type="secondary">
                     Este correo no trae versión HTML.
@@ -191,17 +228,23 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
                   </div>
                 ) : displayHtml ? (
                   <>
-                    <iframe
-                      title="Contenido HTML del correo"
-                      sandbox=""
-                      srcDoc={displayHtml}
-                      style={{
-                        width: '100%',
-                        height: 420,
-                        border: '1px solid var(--pqr-border)',
-                        background: '#FFFFFF',
-                      }}
-                    />
+                    <div className="email-html-frame">
+                      <div className="email-html-bar">
+                        <GlobalOutlined /> Vista previa HTML · contenido externo aislado
+                      </div>
+                      <iframe
+                        title="Contenido HTML del correo"
+                        sandbox=""
+                        srcDoc={displayHtml}
+                        style={{
+                          width: '100%',
+                          height: 480,
+                          border: 0,
+                          display: 'block',
+                          background: '#FFFFFF',
+                        }}
+                      />
+                    </div>
                     {assetsFailed ? (
                       <Typography.Text type="warning" style={{ display: 'block', marginTop: 8 }}>
                         Algunas imágenes del correo no se pudieron cargar.
@@ -218,22 +261,32 @@ export function EmailViewerModal({ caseId, email, onClose }: EmailViewerModalPro
           />
 
           <Space direction="vertical" style={{ width: '100%', marginTop: 16 }}>
+            {email.attachments.length > 0 ? (
+              <Typography.Text strong style={{ color: '#F0FDF9' }}>
+                Adjuntos ({email.attachments.length})
+              </Typography.Text>
+            ) : null}
             {email.attachments.map((attachment) => (
-              <Button
-                key={attachment.id}
-                type="link"
-                size="small"
-                icon={<PaperClipOutlined />}
-                style={{ paddingLeft: 0 }}
-                onClick={() => {
-                  casesApi
-                    .downloadAttachment(caseId, email.id, attachment.id, attachment.filename)
-                    .catch(handleDownloadError);
-                }}
-              >
-                {attachment.filename} ({formatBytes(attachment.sizeBytes)})
-                <DownloadOutlined style={{ marginLeft: 4 }} />
-              </Button>
+              <div key={attachment.id} className="email-attachment-row">
+                <PaperClipOutlined style={{ color: '#2DD4BF', flex: '0 0 auto' }} />
+                <span className="email-attachment-row__name" title={attachment.filename}>
+                  {attachment.filename}
+                </span>
+                <Typography.Text type="secondary" style={{ flex: '0 0 auto' }}>
+                  {formatBytes(attachment.sizeBytes)}
+                </Typography.Text>
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<DownloadOutlined />}
+                  aria-label={`Descargar ${attachment.filename}`}
+                  onClick={() => {
+                    casesApi
+                      .downloadAttachment(caseId, email.id, attachment.id, attachment.filename)
+                      .catch(handleDownloadError);
+                  }}
+                />
+              </div>
             ))}
             {email.direction === 'INBOUND' ? (
               <Button

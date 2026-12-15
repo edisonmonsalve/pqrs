@@ -1835,3 +1835,187 @@ h5.ant-typography,
     sans-serif;
   letter-spacing: -0.01em;
 }
+
+/* Visor de correo rediseñado (ADR-027): cabecera tipo cliente de correo */
+.email-viewer__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: linear-gradient(120deg, rgba(6, 32, 38, 0.92), rgba(15, 118, 110, 0.55));
+  border: 1px solid rgba(94, 234, 212, 0.25);
+  margin-bottom: 14px;
+}
+
+.email-viewer__avatar {
+  background: #2dd4bf !important;
+  color: #04222b !important;
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+
+.email-viewer__who {
+  min-width: 0;
+  flex: 1;
+}
+
+.email-viewer__name {
+  font-family: 'Archivo', 'Inter', sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+  color: #f0fdf9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.email-viewer__addr {
+  color: #99f6e4;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.email-viewer__when {
+  text-align: right;
+  color: #d7e6e2;
+  font-size: 12px;
+  flex: 0 0 auto;
+}
+
+.email-viewer__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: #8fb3ad;
+}
+
+.email-viewer__meta strong {
+  color: #d7e6e2;
+  font-weight: 600;
+}
+
+.email-viewer__meta code {
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.email-body-text {
+  max-height: 440px;
+  overflow: auto;
+  padding: 20px 22px;
+  border-radius: 12px;
+  border: 1px solid rgba(94, 234, 212, 0.18);
+  background: rgba(4, 34, 43, 0.55);
+  color: #e6f4f1;
+  font-size: 14.5px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.email-html-frame {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(94, 234, 212, 0.22);
+}
+
+.email-html-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(4, 34, 43, 0.85);
+  color: #99f6e4;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.email-attachment-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(94, 234, 212, 0.16);
+  background: rgba(12, 43, 51, 0.65);
+}
+
+.email-attachment-row:hover {
+  border-color: rgba(94, 234, 212, 0.35);
+}
+
+.email-attachment-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #f0fdf9;
+  font-weight: 600;
+  font-size: 13px;
+  text-align: left;
+}
+
+/* Informe imprimible (PDF desde el navegador): solo el reporte, en claro */
+.print-only {
+  display: none;
+}
+
+@media print {
+  .float-nav-wrap,
+  .dashboard-toolbar,
+  .no-print,
+  .report-print-area button {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+  }
+
+  .app-content {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+    margin-bottom: 16px;
+    color: #111111;
+  }
+
+  .print-only h1 {
+    font-size: 20px;
+    margin: 0 0 4px;
+  }
+
+  .report-print-area {
+    color: #111111;
+  }
+
+  .report-print-area .ant-card {
+    background: #ffffff !important;
+    border: 1px solid #bbbbbb !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  .report-print-area * {
+    color: #111111 !important;
+    text-shadow: none !important;
+  }
+
+  .report-print-area .ant-table-thead > tr > th {
+    background: #0f766e !important;
+    color: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

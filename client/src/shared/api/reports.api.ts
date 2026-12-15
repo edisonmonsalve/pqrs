@@ -1,5 +1,5 @@
 import type { DataResponse, ReportSummaryDto } from '@pqr/shared';
-import { apiRequest } from './http';
+import { apiDownload, apiRequest } from './http';
 
 export interface ReportPeriodParams {
   from?: string;
@@ -14,6 +14,14 @@ export const reportsApi = {
     const query = searchParams.toString();
     return apiRequest<DataResponse<ReportSummaryDto>>(
       `/reports/summary${query ? `?${query}` : ''}`,
+    );
+  },
+
+  /** Descarga el informe mensual corporativo en XLSX (SSR, formato Discol). */
+  downloadMonthly(from: string, to: string) {
+    return apiDownload(
+      `/reports/monthly.xlsx?from=${from}&to=${to}`,
+      `informe-discol_${from}_${to}.xlsx`,
     );
   },
 };

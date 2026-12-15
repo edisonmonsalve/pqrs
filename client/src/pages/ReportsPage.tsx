@@ -1,7 +1,17 @@
-import { DownloadOutlined } from '@ant-design/icons';
+import { DownloadOutlined, FileExcelOutlined, PrinterOutlined } from '@ant-design/icons';
 import { CASE_STATUS_LABELS, type ReportGroupSliceDto } from '@pqr/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Descriptions, Skeleton, Space, Table, Typography } from 'antd';
+import {
+  Alert,
+  App as AntdApp,
+  Button,
+  Card,
+  Descriptions,
+  Skeleton,
+  Space,
+  Table,
+  Typography,
+} from 'antd';
 import { useMemo, useState } from 'react';
 import {
   PeriodSelector,
@@ -47,7 +57,9 @@ function formatDays(value: number | null): string {
 }
 
 export function ReportsPage() {
+  const { message } = AntdApp.useApp();
   const [period, setPeriod] = useState<ReportPeriod>(defaultPeriod);
+  const [xlsxPending, setXlsxPending] = useState(false);
 
   const summaryQuery = useQuery({
     queryKey: ['reports-summary', period.from, period.to],
@@ -199,24 +211,58 @@ export function ReportsPage() {
       {!summary && summaryQuery.isFetching ? (
         <Skeleton active paragraph={{ rows: 8 }} />
       ) : summary ? (
-        <>
+        <div className="report-print-area">
+          <div className="print-only">
+            <h1>Discol S.A.S. — Informe de cumplimiento PQR</h1>
+            <p>
+              Período: {summary.period.from} a {summary.period.to} · Generado:{' '}
+              {new Date(summary.generatedAt).toLocaleString('es-CO')}
+            </p>
+          </div>
           <Card style={{ marginBottom: 16 }}>
             <Space
+              className="no-print"
               style={{ width: '100%', justifyContent: 'space-between', marginBottom: 12 }}
               wrap
             >
               <Typography.Title level={5} style={{ margin: 0 }}>
                 Resumen del período
               </Typography.Title>
-              <Button
-                icon={<DownloadOutlined />}
-                onClick={() => {
-                  const { headers, rows } = groupRows(summary.byClient, 'Cliente');
-                  downloadCsv(`informe-por-cliente${suffix}.csv`, headers, rows);
-                }}
-              >
-                Exportar por cliente (CSV)
-              </Button>
+              <Space wrap>
+                <Button
+                  type="primary"
+                  icon={<FileExcelOutlined />}
+                  loading={xlsxPending}
+                  onClick={() => {
+                    setXlsxPending(true);
+                    reportsApi
+                      .downloadMonthly(summary.period.from, summary.period.to)
+                      .then(() => message.success('Informe XLSX descargado'))
+                      .catch((caught) => {
+                        message.error(
+                          caught instanceof ApiError
+                            ? caught.message
+                            : 'No se pudo descargar el informe',
+                        );
+                      })
+                      .finally(() => setXlsxPending(false));
+                  }}
+                >
+                  Descargar informe (XLSX)
+                </Button>
+                <Button icon={<PrinterOutlined />} onClick={() => window.print()}>
+                  Imprimir / PDF
+                </Button>
+                <Button
+                  icon={<DownloadOutlined />}
+                  onClick={() => {
+                    const { headers, rows } = groupRows(summary.byClient, 'Cliente');
+                    downloadCsv(`informe-por-cliente${suffix}.csv`, headers, rows);
+                  }}
+                >
+                  Exportar por cliente (CSV)
+                </Button>
+              </Space>
             </Space>
             <Descriptions bordered size="small" column={2}>
               <Descriptions.Item label="Recibidos">{summary.totals.received}</Descriptions.Item>
@@ -317,7 +363,7 @@ export function ReportsPage() {
               </Typography.Text>
             </Card>
           </div>
-        </>
+        </div>
       ) : null}
     </div>
   );
