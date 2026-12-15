@@ -44,6 +44,63 @@ export interface SplitEmailFooterResult {
   footer: string | null;
 }
 
+function isPixelPlaceholder(src: string): boolean {
+  const trimmed = src.trim();
+  return /^data:image\/gif;base64,/i.test(trimmed) && trimmed.length < 120;
+}
+
+function readAttr(tag: string, name: string): string | null {
+  const match = new RegExp(`\\s${name}\\s*=\\s*"([^"]*)"`, 'i').exec(tag);
+  return match ? match[1]! : null;
+}
+
+function writeAttr(tag: string, name: string, value: string): string {
+  const pattern = new RegExp(`(\\s)${name}\\s*=\\s*"[^"]*"`, 'i');
+  if (pattern.test(tag)) {
+    return tag.replace(pattern, `$1${name}="${value}"`);
+  }
+  return tag.replace(/<img\b/i, `<img ${name}="${value}"`);
+}
+
+/**
+ * Deja las imágenes del HTML listas para visualizarse en el iframe aislado
+ * (ADR-028/029): promueve `data-src`/`data-original`/`data-lazy-src` cuando
+ * el `src` está vacío o es un píxel placeholder, convierte URLs `//` a
+ * `https://`, y marca los `cid:` no resueltos con texto alternativo visible
+ * en vez del icono de imagen rota. No toca URLs `assets.pqr.invalid` ni
+ * `blob:` (se resuelven después, en el cliente).
+ */
+export function prepareEmailHtmlImages(html: string): string {
+  return html.replace(/<img\b[^>]*>/gi, (tag) => {
+    const escapeValue = (value: string) => value.replace(/"/g, '&quot;');
+    let src = readAttr(tag, 'src') ?? '';
+
+    if (!src.trim() || isPixelPlaceholder(src)) {
+      const lazy =
+        readAttr(tag, 'data-src') ??
+        readAttr(tag, 'data-original') ??
+        readAttr(tag, 'data-lazy-src') ??
+        '';
+      if (lazy.trim()) src = lazy.trim();
+    }
+
+    if (src.startsWith('//')) {
+      src = `https:${src}`;
+    }
+
+    let result = tag;
+    if (src && src !== (readAttr(tag, 'src') ?? '')) {
+      result = writeAttr(result, 'src', escapeValue(src));
+    }
+
+    if (src.startsWith('cid:') && !readAttr(result, 'alt')) {
+      result = writeAttr(result, 'alt', 'Imagen no disponible en el correo');
+    }
+
+    return result;
+  });
+}
+
 /**
  * Divide el texto plano en cuerpo principal y pie del remitente. Busca el
  * primer marcador (separador de guiones o frase de cierre corporativo) desde

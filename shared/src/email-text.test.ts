@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitEmailFooter } from './email-text.js';
+import { prepareEmailHtmlImages, splitEmailFooter } from './email-text.js';
 
 const VEOLIA_FOOTER = `--------------------------------------------------------------------------------------------
 
@@ -10,6 +10,33 @@ Uso del correo electrónico de Veolia
 Este correo electrónico contiene información confidencial.
 
 --------------------------------------------------------------------------------------------`;
+
+describe('prepareEmailHtmlImages', () => {
+  it('promotes lazy data-src images that have an empty or placeholder src', () => {
+    const html = [
+      '<img src="" data-src="https://cdn.example.com/foto.jpg" alt="Foto">',
+      '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAIIMMPPLdSVN7IQA7" data-original="https://cdn.example.com/logo.png">',
+      '<img data-lazy-src="//cdn.example.com/banner.jpg">',
+    ].join('');
+
+    const prepared = prepareEmailHtmlImages(html);
+
+    expect(prepared).toContain('src="https://cdn.example.com/foto.jpg"');
+    expect(prepared).toContain('src="https://cdn.example.com/logo.png"');
+    expect(prepared).toContain('src="https://cdn.example.com/banner.jpg"');
+  });
+
+  it('keeps real src values and internal asset URLs untouched', () => {
+    const html =
+      '<img src="https://example.com/a.jpg"><img src="https://assets.pqr.invalid/11111111-1111-4111-8111-111111111111">';
+    expect(prepareEmailHtmlImages(html)).toBe(html);
+  });
+
+  it('marks unresolved cid images with visible alt text instead of a broken icon', () => {
+    const prepared = prepareEmailHtmlImages('<img src="cid:img123@host">');
+    expect(prepared).toContain('alt="Imagen no disponible en el correo"');
+  });
+});
 
 describe('splitEmailFooter', () => {
   it('separates a confidentiality footer after a separator line', () => {
