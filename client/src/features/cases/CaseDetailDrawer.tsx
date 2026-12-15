@@ -2,6 +2,7 @@ import { DownloadOutlined, PaperClipOutlined } from '@ant-design/icons';
 import {
   App as AntdApp,
   Button,
+  Checkbox,
   Descriptions,
   Divider,
   Drawer,
@@ -81,6 +82,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
   const [responseBody, setResponseBody] = useState('');
   const [responseRecipients, setResponseRecipients] = useState('');
   const [responseCc, setResponseCc] = useState('');
+  const [selectedAttachmentKeys, setSelectedAttachmentKeys] = useState<string[]>([]);
   const [assignReason, setAssignReason] = useState('');
   const [transitionNote, setTransitionNote] = useState('');
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | undefined>(undefined);
@@ -162,12 +164,17 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
         .split(',')
         .map((email) => email.trim())
         .filter(Boolean);
+      const attachments = selectedAttachmentKeys.map((key) => {
+        const [emailId, attachmentId] = key.split('|');
+        return { emailId: emailId!, attachmentId: attachmentId! };
+      });
       return casesApi.createResponse(caseId as string, {
         ...(selectedTemplateId ? { templateId: selectedTemplateId } : {}),
         subject: responseSubject.trim() || `Re: ${current?.subject ?? 'Su solicitud'}`,
         bodyText: responseBody.trim(),
         recipients: recipients.length > 0 ? recipients : [current?.senderEmail ?? ''],
         ...(cc.length > 0 ? { cc } : {}),
+        ...(attachments.length > 0 ? { attachments } : {}),
       });
     },
     onSuccess: async () => {
@@ -175,6 +182,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
       setResponseBody('');
       setResponseSubject('');
       setResponseCc('');
+      setSelectedAttachmentKeys([]);
       setSelectedTemplateId(undefined);
       setAppliedSnapshot(null);
       await invalidate();
@@ -712,7 +720,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
                         </Tag>
                       </Space>
                     }
-                    description={`${response.authorName ?? 'Usuario'} · ${formatDateTime(response.sentAt)} · Para: ${response.recipients.join(', ')}${response.failureReason ? ` · Error: ${response.failureReason}` : ''}`}
+                    description={`${response.authorName ?? 'Usuario'} · ${formatDateTime(response.sentAt)} · Para: ${response.recipients.join(', ')}${response.attachments.length > 0 ? ` · Adjuntos: ${response.attachments.map((a) => a.filename).join(', ')}` : ''}${response.failureReason ? ` · Error: ${response.failureReason}` : ''}`}
                   />
                   <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
                     {response.bodyText}
@@ -759,6 +767,30 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
                 value={responseCc}
                 onChange={(event) => setResponseCc(event.target.value)}
               />
+              {(detail.emails ?? []).some((email) => email.attachments.length > 0) ? (
+                <div>
+                  <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 6 }}>
+                    <PaperClipOutlined /> Adjuntar archivos del hilo (opcional)
+                  </Typography.Text>
+                  <Checkbox.Group
+                    value={selectedAttachmentKeys}
+                    onChange={(values) => setSelectedAttachmentKeys(values.map(String))}
+                  >
+                    <Space direction="vertical">
+                      {(detail.emails ?? []).flatMap((email) =>
+                        email.attachments.map((attachment) => (
+                          <Checkbox
+                            key={`${email.id}|${attachment.id}`}
+                            value={`${email.id}|${attachment.id}`}
+                          >
+                            {attachment.filename}
+                          </Checkbox>
+                        )),
+                      )}
+                    </Space>
+                  </Checkbox.Group>
+                </div>
+              ) : null}
               <Input.TextArea
                 rows={4}
                 placeholder="Texto de la respuesta"

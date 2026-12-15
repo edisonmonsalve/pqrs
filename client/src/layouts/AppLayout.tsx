@@ -1,4 +1,5 @@
 import {
+  AuditOutlined,
   DashboardOutlined,
   DownOutlined,
   FileTextOutlined,
@@ -47,6 +48,9 @@ export function AppLayout() {
       : []),
     ...(CATALOG_PERMISSIONS.some((permission) => hasPermission(permission))
       ? [{ path: '/admin/catalogos', label: 'Catálogos', icon: <SettingOutlined /> }]
+      : []),
+    ...(hasPermission('audit:read')
+      ? [{ path: '/admin/auditoria', label: 'Auditoría', icon: <AuditOutlined /> }]
       : []),
   ];
 

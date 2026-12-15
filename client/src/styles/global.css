@@ -1747,3 +1747,17 @@ h5.ant-typography,
     justify-content: flex-start;
   }
 }
+
+/* Visor de auditoría (RF-24 a RF-26) */
+.audit-json {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  max-height: 240px;
+  overflow: auto;
+  border-radius: 8px;
+  background: rgba(4, 34, 43, 0.6);
+  color: #d7e6e2;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

@@ -3,6 +3,9 @@ import { lazy } from 'react';
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { ProtectedRoute } from './ProtectedRoute';
 
+const AuditPage = lazy(async () => ({
+  default: (await import('../pages/AuditPage')).AuditPage,
+}));
 const AdminCatalogsPage = lazy(async () => ({
   default: (await import('../pages/AdminCatalogsPage')).AdminCatalogsPage,
 }));
@@ -72,6 +75,14 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute anyPermission={CATALOG_PERMISSIONS}>
             <AdminCatalogsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'admin/auditoria',
+        element: (
+          <ProtectedRoute permission="audit:read">
+            <AuditPage />
           </ProtectedRoute>
         ),
       },
