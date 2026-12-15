@@ -188,27 +188,28 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 
 ## Decisiones de arquitectura
 
-| ADR                                                          | Decisión                                                           |
-| ------------------------------------------------------------ | ------------------------------------------------------------------ |
-| [ADR-001](docs/adr/0001-monolito-modular-monorepo.md)        | Monolito modular en monorepo npm                                   |
-| [ADR-002](docs/adr/0002-mariadb.md)                          | MariaDB 11.4 LTS                                                   |
-| [ADR-003](docs/adr/0003-drizzle-migraciones.md)              | Drizzle ORM y migraciones SQL                                      |
-| [ADR-004](docs/adr/0004-autenticacion-jwt.md)                | JWT corto y refresh rotativo                                       |
-| [ADR-005](docs/adr/0005-rbac.md)                             | RBAC con permisos compartidos                                      |
-| [ADR-006](docs/adr/0006-auditoria-outbox.md)                 | Auditoría de solo inserción y outbox                               |
-| [ADR-007](docs/adr/0007-ingesta-correo.md)                   | Ingesta IMAP idempotente (propuesta)                               |
-| [ADR-008](docs/adr/0008-frontend-antd-tokens.md)             | React + Ant Design con tokens de los diseños                       |
-| [ADR-009](docs/adr/0009-html-imagenes-correo.md)             | HTML e imágenes de correo en blobs                                 |
-| [ADR-010](docs/adr/0010-catalogos-plazos-festivos.md)        | Catálogos, plazos SLA y festivos (RF-12)                           |
-| [ADR-011](docs/adr/0011-plantillas-respuesta.md)             | Plantillas de respuesta con variables (RF-19)                      |
-| [ADR-012](docs/adr/0012-worker-ingesta-programada.md)        | Worker programado de ingesta IMAP                                  |
-| [ADR-013](docs/adr/0013-extractor-campos-etiquetados.md)     | Extractor de campos etiquetados (RF-03)                            |
-| [ADR-014](docs/adr/0014-clasificacion-automatica.md)         | Clasificación automática conservadora (RF-07)                      |
-| [ADR-015](docs/adr/0015-tablero-informes.md)                 | Tablero e informes de cumplimiento (RF-27 a RF-29)                 |
-| [ADR-016](docs/adr/0016-migracion-historico-hoja-calculo.md) | Migración del histórico de la hoja de cálculo (RF-32)              |
-| [ADR-017](docs/adr/0017-pruebas-de-carga-rnf05.md)           | Pruebas de carga RNF-05 (bandeja < 2 s con 10.000 casos)           |
-| [ADR-018](docs/adr/0018-respaldo-restauracion-rnf06.md)      | Respaldo diario completo y restauración probada (RNF-06)           |
-| [ADR-019](docs/adr/0019-parametros-clasificacion-ui.md)      | Parámetros de clasificación automática editables desde la interfaz |
+| ADR                                                             | Decisión                                                           |
+| --------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [ADR-001](docs/adr/0001-monolito-modular-monorepo.md)           | Monolito modular en monorepo npm                                   |
+| [ADR-002](docs/adr/0002-mariadb.md)                             | MariaDB 11.4 LTS                                                   |
+| [ADR-003](docs/adr/0003-drizzle-migraciones.md)                 | Drizzle ORM y migraciones SQL                                      |
+| [ADR-004](docs/adr/0004-autenticacion-jwt.md)                   | JWT corto y refresh rotativo                                       |
+| [ADR-005](docs/adr/0005-rbac.md)                                | RBAC con permisos compartidos                                      |
+| [ADR-006](docs/adr/0006-auditoria-outbox.md)                    | Auditoría de solo inserción y outbox                               |
+| [ADR-007](docs/adr/0007-ingesta-correo.md)                      | Ingesta IMAP idempotente (propuesta)                               |
+| [ADR-008](docs/adr/0008-frontend-antd-tokens.md)                | React + Ant Design con tokens de los diseños                       |
+| [ADR-009](docs/adr/0009-html-imagenes-correo.md)                | HTML e imágenes de correo en blobs                                 |
+| [ADR-010](docs/adr/0010-catalogos-plazos-festivos.md)           | Catálogos, plazos SLA y festivos (RF-12)                           |
+| [ADR-011](docs/adr/0011-plantillas-respuesta.md)                | Plantillas de respuesta con variables (RF-19)                      |
+| [ADR-012](docs/adr/0012-worker-ingesta-programada.md)           | Worker programado de ingesta IMAP                                  |
+| [ADR-013](docs/adr/0013-extractor-campos-etiquetados.md)        | Extractor de campos etiquetados (RF-03)                            |
+| [ADR-014](docs/adr/0014-clasificacion-automatica.md)            | Clasificación automática conservadora (RF-07)                      |
+| [ADR-015](docs/adr/0015-tablero-informes.md)                    | Tablero e informes de cumplimiento (RF-27 a RF-29)                 |
+| [ADR-016](docs/adr/0016-migracion-historico-hoja-calculo.md)    | Migración del histórico de la hoja de cálculo (RF-32)              |
+| [ADR-017](docs/adr/0017-pruebas-de-carga-rnf05.md)              | Pruebas de carga RNF-05 (bandeja < 2 s con 10.000 casos)           |
+| [ADR-018](docs/adr/0018-respaldo-restauracion-rnf06.md)         | Respaldo diario completo y restauración probada (RNF-06)           |
+| [ADR-019](docs/adr/0019-parametros-clasificacion-ui.md)         | Parámetros de clasificación automática editables desde la interfaz |
+| [ADR-020](docs/adr/0020-auditoria-global-adjuntos-salientes.md) | Visor global de auditoría y adjuntos salientes desde el hilo       |
 
 ## Seguridad
 
