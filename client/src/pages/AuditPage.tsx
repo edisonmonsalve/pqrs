@@ -5,6 +5,7 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   Input,
   Select,
   Space,
@@ -48,14 +49,16 @@ export function AuditPage() {
   const [pageSize, setPageSize] = useState(20);
   const [actionSearch, setActionSearch] = useState('');
   const [entityType, setEntityType] = useState<string | undefined>(undefined);
+  const [includeIngestRuns, setIncludeIngestRuns] = useState(false);
 
   const auditQuery = useQuery({
-    queryKey: ['audit-events', page, pageSize, actionSearch, entityType],
+    queryKey: ['audit-events', page, pageSize, actionSearch, entityType, includeIngestRuns],
     queryFn: () =>
       auditApi.list({
         page,
         pageSize,
         ...(actionSearch ? { action: actionSearch } : {}),
+        ...(includeIngestRuns ? {} : { excludeAction: 'EMAIL_INGEST_RUN' }),
         ...(entityType ? { entityType } : {}),
       }),
     placeholderData: keepPreviousData,
@@ -144,6 +147,15 @@ export function AuditPage() {
               }}
               options={ENTITY_TYPES}
             />
+            <Checkbox
+              checked={includeIngestRuns}
+              onChange={(event) => {
+                setIncludeIngestRuns(event.target.checked);
+                setPage(1);
+              }}
+            >
+              Incluir corridas de ingesta (EMAIL_INGEST_RUN)
+            </Checkbox>
           </Space>
         </div>
 
