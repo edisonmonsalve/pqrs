@@ -9,6 +9,11 @@ const dateFormatter = new Intl.DateTimeFormat('es-CO', {
   timeZone: 'America/Bogota',
 });
 
+const timeFormatter = new Intl.DateTimeFormat('es-CO', {
+  timeStyle: 'short',
+  timeZone: 'America/Bogota',
+});
+
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) {
     return '—';
@@ -38,6 +43,15 @@ export function formatDate(value: string | null | undefined): string {
 
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : dateFormatter.format(date);
+}
+
+export function formatTime(value: string | null | undefined): string {
+  if (!value) {
+    return '—';
+  }
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : timeFormatter.format(date);
 }
 
 /** Tiempo relativo legible en español («hace 5 min», «hace 2 días»). */

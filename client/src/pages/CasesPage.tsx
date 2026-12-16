@@ -3,6 +3,8 @@ import {
   ArrowRightOutlined,
   ClockCircleOutlined,
   InboxOutlined,
+  MailOutlined,
+  MessageOutlined,
   PlusOutlined,
   SearchOutlined,
   UnorderedListOutlined,
@@ -18,6 +20,7 @@ import {
   type CaseDto,
   type CaseRisk,
   type CaseStatus,
+  type CaseThreadSummaryDto,
 } from '@pqr/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
@@ -93,6 +96,63 @@ function initials(name: string | null): string {
     .join('');
 }
 
+function newEmailLabel(count: number): string {
+  return count === 1 ? '1 correo nuevo' : `${count} correos nuevos`;
+}
+
+function messageCountLabel(count: number): string {
+  return count === 1 ? '1 mensaje' : `${count} mensajes`;
+}
+
+function lastActivityLabel(thread: CaseThreadSummaryDto): string | null {
+  if (!thread.lastMessageAt) return null;
+  const prefix =
+    thread.lastMessageDirection === 'OUTBOUND' ? 'Respuesta enviada' : 'Correo recibido';
+  return `${prefix} ${formatRelativeTime(thread.lastMessageAt)}`;
+}
+
+/** Badge contextual de correos nuevos en el hilo (ADR-038), distinto de «Nuevo». */
+function NewEmailBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      className="case-card__new-email-badge"
+      role="status"
+      aria-atomic="true"
+      title={`${newEmailLabel(count)} desde tu última lectura`}
+    >
+      <MailOutlined aria-hidden="true" />
+      {newEmailLabel(count)}
+    </span>
+  );
+}
+
+/** Chip de conteo del hilo + última actividad, compartido por tarjeta y tabla. */
+function ThreadMetaChips({ thread }: { thread?: CaseThreadSummaryDto }) {
+  if (!thread || thread.messageCount <= 0) return null;
+  const activity = lastActivityLabel(thread);
+  return (
+    <>
+      <span
+        className="case-card__chip case-card__chip--thread"
+        title={`${thread.emailCount} entrante(s) · ${thread.sentResponseCount} respuesta(s) enviada(s)`}
+      >
+        <MessageOutlined aria-hidden="true" />
+        {messageCountLabel(thread.messageCount)}
+      </span>
+      {activity ? (
+        <span
+          className="case-card__chip case-card__chip--activity"
+          title={thread.lastMessageAt ? formatDateTime(thread.lastMessageAt) : undefined}
+        >
+          <ClockCircleOutlined aria-hidden="true" />
+          {activity}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 interface CaseCardProps {
   record: CaseDto;
   onOpen(): void;
@@ -146,11 +206,12 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
   const originLabel =
     record.origin === 'EMAIL' ? 'Correo' : record.origin === 'MANUAL' ? 'Manual' : 'Migrado';
   const brandKey = clientBrandKeyFor(record.clientName);
+  const newEmailCount = record.thread?.newEmailCount ?? 0;
   const [logoError, setLogoError] = useState(false);
 
   return (
     <article
-      className={`case-card ${riskClass(record)}${record.isUnread ? ' case-card--unread' : ''}`}
+      className={`case-card ${riskClass(record)}${record.isUnread ? ' case-card--unread' : ''}${newEmailCount > 0 ? ' case-card--has-new-mail' : ''}`}
     >
       <span className={`case-card__rail case-card__rail--${brandKey}`} aria-hidden="true" />
       {brandKey !== 'generic' ? (
@@ -199,6 +260,7 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
           ) : null}
           <span className="case-card__radicado">{record.radicado ?? 'Sin radicar'}</span>
           {record.isUnread ? <Tag color="cyan">Nuevo</Tag> : null}
+          <NewEmailBadge count={newEmailCount} />
           {record.classificationStatus === 'PENDING' ? (
             <Tag color="warning">Por clasificar</Tag>
           ) : null}
@@ -225,6 +287,7 @@ function CaseCard({ record, onOpen }: CaseCardProps) {
         <div className="case-card__chips">
           <span className="case-card__chip">{record.pqrTypeName ?? 'Sin tipo'}</span>
           <span className="case-card__chip">{originLabel}</span>
+          <ThreadMetaChips thread={record.thread} />
         </div>
       </div>
 
@@ -303,6 +366,7 @@ type CaseOrigin = (typeof ORIGIN_OPTIONS)[number]['value'];
 
 const SORT_OPTIONS = [
   { value: 'recent', label: 'Más recientes' },
+  { value: 'activity', label: 'Actividad reciente' },
   { value: 'deadline', label: 'Vencimiento' },
   { value: 'oldest', label: 'Más antiguos' },
 ] as const;
@@ -346,6 +410,7 @@ export function CasesPage() {
   const [pendingOnly, setPendingOnly] = useState(param('classificationStatus') === 'PENDING');
   const [unassignedOnly, setUnassignedOnly] = useState(param('unassigned') === 'true');
   const [unreadOnly, setUnreadOnly] = useState(param('unread') === 'true');
+  const [newEmailsOnly, setNewEmailsOnly] = useState(param('newEmails') === 'true');
   const [fromDate, setFromDate] = useState<string | undefined>(param('from'));
   const [toDate, setToDate] = useState<string | undefined>(param('to'));
   const [sort, setSort] = useState<CaseListSort>(validInitialSort);
@@ -366,6 +431,7 @@ export function CasesPage() {
     if (pendingOnly) next.set('classificationStatus', 'PENDING');
     if (unassignedOnly) next.set('unassigned', 'true');
     if (unreadOnly) next.set('unread', 'true');
+    if (newEmailsOnly) next.set('newEmails', 'true');
     if (fromDate) next.set('from', fromDate);
     if (toDate) next.set('to', toDate);
     if (sort !== 'recent') next.set('sort', sort);
@@ -382,6 +448,7 @@ export function CasesPage() {
     pendingOnly,
     unassignedOnly,
     unreadOnly,
+    newEmailsOnly,
     fromDate,
     toDate,
     sort,
@@ -428,6 +495,7 @@ export function CasesPage() {
       pendingOnly,
       unassignedOnly,
       unreadOnly,
+      newEmailsOnly,
       fromDate,
       toDate,
       sort,
@@ -447,6 +515,7 @@ export function CasesPage() {
         ...(pendingOnly ? { classificationStatus: 'PENDING' as const } : {}),
         ...(unassignedOnly ? { unassigned: true } : {}),
         ...(unreadOnly ? { unread: true } : {}),
+        ...(newEmailsOnly ? { newEmails: true } : {}),
         ...(fromDate ? { from: fromDate } : {}),
         ...(toDate ? { to: toDate } : {}),
       }),
@@ -481,6 +550,10 @@ export function CasesPage() {
   const overdueCountQuery = useQuery({
     queryKey: ['cases-overdue-count'],
     queryFn: () => casesApi.list({ page: 1, pageSize: 1, risk: 'OVERDUE' }),
+  });
+  const newEmailsCountQuery = useQuery({
+    queryKey: ['cases-new-emails-count'],
+    queryFn: () => casesApi.list({ page: 1, pageSize: 1, newEmails: true }),
   });
 
   const tableColumns: TableProps<CaseDto>['columns'] = [
@@ -521,6 +594,12 @@ export function CasesPage() {
             {record.senderName ? `${record.senderName} · ` : ''}
             {record.senderEmail}
           </div>
+          {(record.thread?.newEmailCount ?? 0) > 0 || (record.thread?.messageCount ?? 0) > 0 ? (
+            <div className="case-table__thread">
+              <NewEmailBadge count={record.thread?.newEmailCount ?? 0} />
+              <ThreadMetaChips thread={record.thread} />
+            </div>
+          ) : null}
         </div>
       ),
     },
@@ -624,6 +703,7 @@ export function CasesPage() {
     setPendingOnly(false);
     setUnassignedOnly(false);
     setUnreadOnly(false);
+    setNewEmailsOnly(false);
     setFromDate(undefined);
     setToDate(undefined);
     setPage(1);
@@ -640,6 +720,7 @@ export function CasesPage() {
     pendingOnly ||
     unassignedOnly ||
     unreadOnly ||
+    newEmailsOnly ||
     fromDate ||
     toDate,
   );
@@ -662,12 +743,12 @@ export function CasesPage() {
           Bandeja de casos
         </Typography.Title>
         <Typography.Paragraph className="page-subtitle">
-          Ordena por más recientes, vencimiento o antigüedad; el avance del plazo es visible en cada
-          tarjeta.
+          Ordena por más recientes, actividad del hilo, vencimiento o antigüedad; los correos nuevos
+          y el avance del plazo se destacan en cada caso.
         </Typography.Paragraph>
       </div>
 
-      <div className="stat-strip">
+      <div className="stat-strip stat-strip--bandeja">
         <button
           type="button"
           className="kpi-tile kpi-tile--aqua"
@@ -681,6 +762,26 @@ export function CasesPage() {
             <span className="kpi-tile__value">{total}</span>
             <span className="kpi-tile__label">Casos</span>
             <span className="kpi-tile__hint">filtro actual · clic para limpiar</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`kpi-tile kpi-tile--mail${newEmailsOnly ? ' is-active' : ''}`}
+          aria-pressed={newEmailsOnly}
+          aria-label="Filtrar casos con correo nuevo en el hilo"
+          onClick={() => {
+            setNewEmailsOnly((value) => !value);
+            setPage(1);
+          }}
+        >
+          <span className="kpi-tile__icon" aria-hidden="true">
+            <MailOutlined />
+          </span>
+          <span className="kpi-tile__body">
+            <span className="kpi-tile__value">{newEmailsCountQuery.data?.meta.total ?? 0}</span>
+            <span className="kpi-tile__label">Correo nuevo</span>
+            <span className="kpi-tile__hint">correos sin revisar</span>
           </span>
         </button>
 
@@ -895,6 +996,18 @@ export function CasesPage() {
             options={[{ value: 'UNREAD', label: 'No leídos' }]}
             allowClear
           />
+          <Select
+            placeholder="Correo nuevo"
+            aria-label="Filtrar por correo nuevo en el hilo"
+            style={{ width: 170 }}
+            value={newEmailsOnly ? 'NEW_EMAILS' : undefined}
+            onChange={(value) => {
+              setNewEmailsOnly(value === 'NEW_EMAILS');
+              setPage(1);
+            }}
+            options={[{ value: 'NEW_EMAILS', label: 'Con correo nuevo' }]}
+            allowClear
+          />
           <Select<CaseListSort>
             aria-label="Ordenar casos"
             style={{ width: 170 }}
@@ -1059,6 +1172,17 @@ export function CasesPage() {
               }}
             >
               No leídos
+            </Tag>
+          ) : null}
+          {newEmailsOnly ? (
+            <Tag
+              closable
+              onClose={() => {
+                setNewEmailsOnly(false);
+                setPage(1);
+              }}
+            >
+              Correo nuevo
             </Tag>
           ) : null}
           <Button type="link" size="small" onClick={clearFilters}>

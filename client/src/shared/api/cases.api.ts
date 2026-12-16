@@ -36,11 +36,12 @@ export interface ListCasesParams {
   classificationStatus?: 'PENDING' | 'CLASSIFIED';
   risk?: CaseRisk;
   origin?: 'EMAIL' | 'MANUAL' | 'MIGRATED';
-  sort?: 'deadline' | 'recent' | 'oldest';
+  sort?: 'deadline' | 'recent' | 'oldest' | 'activity';
   from?: string;
   to?: string;
   unassigned?: boolean;
   unread?: boolean;
+  newEmails?: boolean;
 }
 
 export const casesApi = {
@@ -65,6 +66,7 @@ export const casesApi = {
     if (params.to) searchParams.set('to', params.to);
     if (params.unassigned) searchParams.set('unassigned', 'true');
     if (params.unread) searchParams.set('unread', 'true');
+    if (params.newEmails) searchParams.set('newEmails', 'true');
 
     return apiRequest<PaginatedResponse<CaseDto>>(`/cases?${searchParams.toString()}`);
   },

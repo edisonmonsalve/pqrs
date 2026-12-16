@@ -1,7 +1,10 @@
 import {
   DownloadOutlined,
+  EyeOutlined,
   LinkOutlined,
+  MailOutlined,
   PaperClipOutlined,
+  SendOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
 import {
@@ -38,12 +41,18 @@ import {
   type TransitionCaseInput,
 } from '@pqr/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../app/AuthProvider';
+import { BrandedEmpty } from '../../components/BrandedEmpty';
 import { EmailViewerModal } from './EmailViewerModal';
 import { casesApi } from '../../shared/api/cases.api';
 import { ApiError } from '../../shared/api/http';
-import { deadlineCountdown, formatBytes, formatDateTime } from '../../shared/utils/format';
+import {
+  deadlineCountdown,
+  formatBytes,
+  formatDateTime,
+  formatTime,
+} from '../../shared/utils/format';
 
 interface CaseDetailDrawerProps {
   caseId: string | null;
@@ -59,6 +68,66 @@ const RISK_COLORS: Record<CaseRisk, string> = {
 type ThreadItem =
   | { kind: 'INBOUND'; key: string; date: string; email: CaseEmailDto }
   | { kind: 'OUTBOUND'; key: string; date: string; response: CaseResponseDto };
+
+const bogotaDayKeyFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Bogota',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const bogotaDayLabelFormatter = new Intl.DateTimeFormat('es-CO', {
+  timeZone: 'America/Bogota',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
+
+const bogotaShortDayLabelFormatter = new Intl.DateTimeFormat('es-CO', {
+  timeZone: 'America/Bogota',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+});
+
+function bogotaDayKey(date: Date): string {
+  const parts = bogotaDayKeyFormatter.formatToParts(date);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+function threadDayLabel(isoDate: string, now = Date.now()): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return 'Sin fecha';
+  const key = bogotaDayKey(date);
+  const today = new Date(now);
+  const todayKey = bogotaDayKey(today);
+  const yesterdayKey = bogotaDayKey(new Date(now - 86_400_000));
+  if (key === todayKey) return 'Hoy';
+  if (key === yesterdayKey) return 'Ayer';
+  const sameYear = key.slice(0, 4) === todayKey.slice(0, 4);
+  const label = (sameYear ? bogotaShortDayLabelFormatter : bogotaDayLabelFormatter).format(date);
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+function threadInitials(name: string): string {
+  const letters = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+  return letters || '?';
+}
+
+function newEmailsLabel(count: number): string {
+  return count === 1 ? '1 correo nuevo' : `${count} correos nuevos`;
+}
+
+function messageCountLabel(count: number): string {
+  return count === 1 ? '1 mensaje' : `${count} mensajes`;
+}
 
 const MAIL_FIELD_ITEMS: Array<{ key: MailFieldKey; label: string; span?: number }> = [
   { key: 'poliza', label: 'Póliza' },
@@ -116,9 +185,24 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
   });
 
   const invalidate = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['cases'] });
-    await queryClient.invalidateQueries({ queryKey: ['case', caseId] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['cases'] }),
+      queryClient.invalidateQueries({ queryKey: ['cases-new-emails-count'] }),
+      queryClient.invalidateQueries({ queryKey: ['cases-pending-count'] }),
+      queryClient.invalidateQueries({ queryKey: ['cases-unassigned-count'] }),
+      queryClient.invalidateQueries({ queryKey: ['cases-overdue-count'] }),
+      queryClient.invalidateQueries({ queryKey: ['case', caseId] }),
+    ]);
   };
+
+  // Abrir el detalle marca el caso como leído y los correos nuevos como vistos:
+  // refresca la bandeja y su KPI de «Correo nuevo» sin cerrar el cajón.
+  const loadedCaseId = detailQuery.data?.data?.id;
+  useEffect(() => {
+    if (!loadedCaseId) return;
+    void queryClient.invalidateQueries({ queryKey: ['cases'] });
+    void queryClient.invalidateQueries({ queryKey: ['cases-new-emails-count'] });
+  }, [loadedCaseId, queryClient]);
 
   const assignMutation = useMutation({
     mutationFn: (id: string) =>
@@ -351,6 +435,18 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
     ? detail.responses.filter((response) => response.status !== 'SENT')
     : [];
 
+  // Último correo nuevo en orden de lectura (más reciente primero): debajo de
+  // él se separa el bloque de «Mensajes anteriores» (ADR-038).
+  const lastNewThreadIndex = threadItems.reduce(
+    (last, item, index) => (item.kind === 'INBOUND' && item.email.isNew ? index : last),
+    -1,
+  );
+
+  const threadDayKeyOf = (item: ThreadItem): string => {
+    const date = new Date(item.date);
+    return Number.isNaN(date.getTime()) ? '' : bogotaDayKey(date);
+  };
+
   const syntheticOutboundEmail = (response: CaseResponseDto): CaseEmailDto => ({
     id: response.id,
     direction: 'OUTBOUND',
@@ -420,13 +516,31 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
           <div className="case-hero">
             <div className="case-hero__radicado">{detail.radicado ?? 'Sin radicar'}</div>
             <div className="case-hero__subject">{detail.subject}</div>
-            <Space style={{ marginTop: 10 }}>
+            <Space wrap style={{ marginTop: 10 }}>
               <Tag color={STATUS_COLORS[detail.status]}>{CASE_STATUS_LABELS[detail.status]}</Tag>
               {detail.risk ? (
                 <Tag color={RISK_COLORS[detail.risk]}>{CASE_RISK_LABELS[detail.risk]}</Tag>
               ) : null}
               {detail.classificationStatus === 'PENDING' ? (
                 <Tag color="warning">Por clasificar</Tag>
+              ) : null}
+              {detail.thread && detail.thread.messageCount > 0 ? (
+                <Button
+                  size="small"
+                  icon={<MailOutlined />}
+                  className={`case-hero__thread-btn${detail.thread.newEmailCount > 0 ? ' case-hero__thread-btn--new' : ''}`}
+                  aria-label={`Ir al hilo del caso: ${messageCountLabel(detail.thread.messageCount)}${
+                    detail.thread.newEmailCount > 0
+                      ? `, ${newEmailsLabel(detail.thread.newEmailCount)}`
+                      : ''
+                  }`}
+                  onClick={() => scrollToSection('case-section-thread')}
+                >
+                  {messageCountLabel(detail.thread.messageCount)}
+                  {detail.thread.newEmailCount > 0
+                    ? ` · ${newEmailsLabel(detail.thread.newEmailCount)}`
+                    : ''}
+                </Button>
               ) : null}
               <Button
                 size="small"
@@ -459,7 +573,7 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
               {detail.assigneeName ?? 'Sin asignar'}
             </Descriptions.Item>
             <Descriptions.Item label="Origen">{detail.origin}</Descriptions.Item>
-            <Descriptions.Item label="Recebido">
+            <Descriptions.Item label="Recibido">
               {formatDateTime(detail.receivedAt)}
             </Descriptions.Item>
             <Descriptions.Item label="Vencimiento">
@@ -635,88 +749,224 @@ export function CaseDetailDrawer({ caseId, onClose }: CaseDetailDrawerProps) {
           ) : null}
 
           <Divider />
-          <Typography.Title level={5}>Hilo del caso</Typography.Title>
-          {threadItems.length === 0 ? (
-            <Typography.Text type="secondary">Sin correos en el hilo.</Typography.Text>
-          ) : (
-            <List
-              dataSource={threadItems}
-              renderItem={(item) => {
-                const email =
-                  item.kind === 'INBOUND' ? item.email : syntheticOutboundEmail(item.response);
-                return (
-                  <List.Item
-                    className={`thread-item thread-item--${item.kind.toLowerCase()}`}
-                    actions={
-                      email.attachmentCount > 0
-                        ? [<Tag key="att">{`${email.attachmentCount} adjunto(s)`}</Tag>]
-                        : undefined
-                    }
-                  >
-                    <List.Item.Meta
-                      title={
-                        <Space>
-                          <Tag color={item.kind === 'INBOUND' ? 'blue' : 'success'}>
-                            {item.kind === 'INBOUND' ? 'Entrante' : 'Enviada'}
-                          </Tag>
-                          <Button
-                            type="link"
-                            size="small"
-                            style={{ paddingLeft: 0 }}
-                            onClick={() => {
-                              if (item.kind === 'INBOUND') setViewingEmailId(email.id);
-                              else setViewingOutbound(email);
-                            }}
-                          >
-                            {email.subject}
-                          </Button>
-                        </Space>
-                      }
-                      description={`${email.fromName ? `${email.fromName} · ` : ''}${email.fromEmail} · ${formatDateTime(email.receivedAt ?? email.sentAt)}`}
-                    />
-                    <Typography.Paragraph
-                      style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}
-                      ellipsis={{ rows: 4, expandable: true, symbol: 'ver más' }}
-                    >
-                      {email.bodyText ?? '(sin texto)'}
-                    </Typography.Paragraph>
-                    {email.attachments.length > 0 ? (
-                      <Space direction="vertical" style={{ width: '100%', marginTop: 8 }}>
-                        {email.attachments.map((attachment) => (
-                          <Button
-                            key={attachment.id}
-                            type="link"
-                            size="small"
-                            icon={<PaperClipOutlined />}
-                            style={{ paddingLeft: 0 }}
-                            onClick={() => {
-                              casesApi
-                                .downloadAttachment(
-                                  detail.id,
-                                  email.id,
-                                  attachment.id,
-                                  attachment.filename,
-                                )
-                                .catch((caught: unknown) => {
-                                  message.error(
-                                    caught instanceof ApiError
-                                      ? caught.message
-                                      : 'No se pudo descargar el adjunto',
-                                  );
-                                });
-                            }}
-                          >
-                            {attachment.filename} ({formatBytes(attachment.sizeBytes)})
-                            <DownloadOutlined style={{ marginLeft: 4 }} />
-                          </Button>
-                        ))}
-                      </Space>
-                    ) : null}
-                  </List.Item>
-                );
-              }}
-            />
-          )}
+          <section id="case-section-thread" aria-labelledby="case-section-thread-title">
+            <div className="thread-section__head">
+              <div>
+                <Typography.Title id="case-section-thread-title" level={5} style={{ margin: 0 }}>
+                  Hilo del caso
+                </Typography.Title>
+                {detail.thread && detail.thread.messageCount > 0 ? (
+                  <span className="thread-section__summary">
+                    {messageCountLabel(detail.thread.messageCount)} · {detail.thread.emailCount}{' '}
+                    {detail.thread.emailCount === 1 ? 'entrante' : 'entrantes'}
+                    {detail.thread.sentResponseCount > 0
+                      ? ` · ${detail.thread.sentResponseCount} ${
+                          detail.thread.sentResponseCount === 1
+                            ? 'respuesta enviada'
+                            : 'respuestas enviadas'
+                        }`
+                      : ''}
+                  </span>
+                ) : (
+                  <span className="thread-section__summary">
+                    Conversación del caso, del mensaje más reciente al más antiguo.
+                  </span>
+                )}
+              </div>
+              {detail.thread && detail.thread.newEmailCount > 0 ? (
+                <span className="thread-section__new-badge" role="status" aria-atomic="true">
+                  <MailOutlined aria-hidden="true" />
+                  {newEmailsLabel(detail.thread.newEmailCount)}
+                </span>
+              ) : null}
+            </div>
+
+            {threadItems.length === 0 ? (
+              <BrandedEmpty
+                compact
+                title="Sin correos en el hilo"
+                description="Cuando el peticionario responda o se envíe una respuesta, los mensajes aparecerán aquí."
+              />
+            ) : (
+              <ol className="thread-timeline" aria-label="Hilo de correo del caso">
+                {threadItems.map((item, index) => {
+                  const email =
+                    item.kind === 'INBOUND' ? item.email : syntheticOutboundEmail(item.response);
+                  const dayKey = threadDayKeyOf(item);
+                  const prevItem = index > 0 ? threadItems[index - 1] : undefined;
+                  const showDay = !prevItem || threadDayKeyOf(prevItem) !== dayKey;
+                  const openEmail = () => {
+                    if (item.kind === 'INBOUND') setViewingEmailId(email.id);
+                    else setViewingOutbound(email);
+                  };
+                  const senderLabel =
+                    item.kind === 'INBOUND'
+                      ? `${email.fromName ?? email.fromEmail}`
+                      : 'Plataforma PQR';
+                  const senderDetail =
+                    item.kind === 'INBOUND'
+                      ? email.fromName
+                        ? email.fromEmail
+                        : null
+                      : email.fromName
+                        ? `Enviada por ${email.fromName}`
+                        : null;
+
+                  return (
+                    <Fragment key={item.key}>
+                      {showDay ? (
+                        <li
+                          className="thread-day-sep"
+                          role="separator"
+                          aria-label={threadDayLabel(item.date)}
+                        >
+                          {threadDayLabel(item.date)}
+                        </li>
+                      ) : null}
+                      <li
+                        className={`thread-msg thread-msg--${item.kind === 'INBOUND' ? 'inbound' : 'outbound'}${email.isNew ? ' thread-msg--new' : ''}`}
+                      >
+                        <span className="thread-msg__avatar" aria-hidden="true">
+                          {item.kind === 'INBOUND' ? (
+                            threadInitials(email.fromName ?? email.fromEmail)
+                          ) : (
+                            <SendOutlined />
+                          )}
+                        </span>
+                        <div className="thread-msg__card">
+                          <div className="thread-msg__head">
+                            <div className="thread-msg__who">
+                              <span className="thread-msg__name">
+                                {senderLabel}
+                                {email.isNew ? (
+                                  <Tag color="cyan" className="thread-msg__new-tag">
+                                    Nuevo
+                                  </Tag>
+                                ) : null}
+                              </span>
+                              <span className="thread-msg__meta">
+                                <span className="thread-msg__dir">
+                                  {item.kind === 'INBOUND'
+                                    ? 'Correo recibido'
+                                    : 'Respuesta enviada'}
+                                </span>
+                                {senderDetail ? ` · ${senderDetail}` : ''} ·{' '}
+                                <time dateTime={item.date} title={formatDateTime(item.date)}>
+                                  {formatTime(item.date)}
+                                </time>
+                              </span>
+                            </div>
+                            <Button
+                              size="small"
+                              icon={<EyeOutlined />}
+                              className="thread-msg__view-btn"
+                              aria-label={`Ver correo: ${email.subject}`}
+                              onClick={openEmail}
+                            >
+                              Ver correo
+                            </Button>
+                          </div>
+
+                          <div className="thread-msg__subject">{email.subject}</div>
+                          {item.kind === 'OUTBOUND' && email.to.length > 0 ? (
+                            <div className="thread-msg__recipients">
+                              Para: {email.to.join(', ')}
+                              {email.cc.length > 0 ? ` · CC: ${email.cc.join(', ')}` : ''}
+                            </div>
+                          ) : null}
+
+                          {email.bodyText ? (
+                            <Typography.Paragraph
+                              className="thread-msg__body"
+                              ellipsis={{ rows: 5, expandable: true, symbol: 'ver más' }}
+                            >
+                              {email.bodyText}
+                            </Typography.Paragraph>
+                          ) : (
+                            <span className="thread-msg__empty">(sin texto)</span>
+                          )}
+
+                          {item.kind === 'INBOUND' && email.attachments.length > 0 ? (
+                            <div
+                              className="thread-msg__attachments"
+                              role="group"
+                              aria-label={`Adjuntos de ${email.subject}`}
+                            >
+                              {email.attachments.map((attachment) => (
+                                <button
+                                  key={attachment.id}
+                                  type="button"
+                                  className="thread-attachment"
+                                  title={`Descargar ${attachment.filename}`}
+                                  aria-label={`Descargar ${attachment.filename} (${formatBytes(attachment.sizeBytes)})`}
+                                  onClick={() => {
+                                    casesApi
+                                      .downloadAttachment(
+                                        detail.id,
+                                        email.id,
+                                        attachment.id,
+                                        attachment.filename,
+                                      )
+                                      .catch((caught: unknown) => {
+                                        message.error(
+                                          caught instanceof ApiError
+                                            ? caught.message
+                                            : 'No se pudo descargar el adjunto',
+                                        );
+                                      });
+                                  }}
+                                >
+                                  <PaperClipOutlined aria-hidden="true" />
+                                  <span className="thread-attachment__name">
+                                    {attachment.filename}
+                                  </span>
+                                  <span className="thread-attachment__size">
+                                    {formatBytes(attachment.sizeBytes)}
+                                  </span>
+                                  <DownloadOutlined aria-hidden="true" />
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+
+                          {item.kind === 'OUTBOUND' && item.response.attachments.length > 0 ? (
+                            <div
+                              className="thread-msg__attachments"
+                              role="group"
+                              aria-label={`Adjuntos de ${email.subject}`}
+                            >
+                              {item.response.attachments.map((attachment, attachmentIndex) => (
+                                <span
+                                  key={`${attachment.filename}-${attachmentIndex}`}
+                                  className="thread-attachment thread-attachment--static"
+                                  title={attachment.filename}
+                                >
+                                  <PaperClipOutlined aria-hidden="true" />
+                                  <span className="thread-attachment__name">
+                                    {attachment.filename}
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      </li>
+                      {index === lastNewThreadIndex &&
+                      lastNewThreadIndex < threadItems.length - 1 ? (
+                        <li
+                          className="thread-older-sep"
+                          role="separator"
+                          aria-label="Mensajes anteriores"
+                        >
+                          Mensajes anteriores
+                        </li>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
+              </ol>
+            )}
+          </section>
 
           <Divider />
           <Typography.Title level={5}>Respuestas (borradores y fallidas)</Typography.Title>
