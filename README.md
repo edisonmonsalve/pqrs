@@ -227,6 +227,7 @@ La convención completa está en [`docs/architecture/api-conventions.md`](docs/a
 | [ADR-035](docs/adr/0035-tarjeta-premium-superficies-glass.md)       | Tarjeta premium por marca y superficies glass en toda la interfaz                  |
 | [ADR-036](docs/adr/0036-pulido-ui-accesibilidad.md)                 | Pase profesional UI/UX: foco visible, movimiento reducido y responsive             |
 | [ADR-037](docs/adr/0037-case-card-marca-anillo-plazo.md)            | Case Card: columna de marca con logo oficial y anillo de plazo                     |
+| [ADR-038](docs/adr/0038-hilo-correo-correo-nuevo-timeline.md)       | Hilo de correo: correo nuevo en la bandeja y línea de tiempo en el detalle         |
 
 ## Seguridad
 
