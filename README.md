@@ -8,6 +8,14 @@ El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/
 
 **V0 — Fundaciones + V1 inicial (casos y bandeja).** La base técnica está montada y verificada con typecheck, lint, pruebas y build. Existe radicación manual de casos, bandeja con filtros y riesgo de vencimiento, asignación, máquina de estados, notas, respuesta por SMTP con hilo (borrador→envío), clasificación de pendientes y generación deduplicada de alertas, con plazos **provisionales** parametrizables (15 días hábiles, meta interna de 2), administración en pantalla de clientes, tipos de PQR, plazos SLA y festivos (RF-12) y plantillas de respuesta por tipo con variables (RF-19), tablero e informes de cumplimiento (V3).
 
+## Capturas
+
+> Referencia visual de la interfaz. Datos sensibles censurados (correos, nombres, documentos, teléfonos/direcciones y datos personales).
+
+| Bandeja de casos                                                                                   | Detalle del caso e hilo de correo                                                        |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| ![Bandeja de casos con indicadores de correo nuevo en el hilo](docs/screenshots/bandeja-casos.png) | ![Detalle del caso con hilo de correo y visor](docs/screenshots/detalle-correo-hilo.png) |
+
 | Área                                                     | Estado                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Monorepo npm (`shared`, `server`, `client`)              | Funcional                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -250,21 +258,10 @@ Los tokens de los PNG están aplicados en `client/src/app/theme.ts` y `client/sr
 4. Llevar a producción los respaldos RNF-06 ya implementados y ensayados en local (`scripts\backup-pqr.ps1`/`restore-pqr.ps1`): copia fuera del host, cifrado, responsable/alerta por fallo, y repetir prueba de carga y restauración en el servidor destino (MariaDB 11.4/Docker).
 5. Ejecutar `docker compose up --build` en un equipo con Docker y verificar la migración real.
 
-## Capturas
-
-> Capturas de referencia con datos sensibles censurados (correos, nombres, documentos, teléfonos/direcciones y datos personales).
-
-### Bandeja de casos
-
-![Bandeja de casos con indicadores de correo nuevo en el hilo](docs/screenshots/bandeja-casos.png)
-
-### Detalle del caso e hilo de correo
-
-![Detalle del caso con hilo de correo y visor](docs/screenshots/detalle-correo-hilo.png)
-
 ## Documentación
 
 - [Revisión de ERS y diseños](docs/revision-ers-y-disenos.md)
+- [Capturas de la interfaz](#capturas)
 - [Diseño del sistema](docs/architecture/system-design.md)
 - [Modelo de datos](docs/architecture/data-model.md)
 - [Convenciones de API](docs/architecture/api-conventions.md)
