@@ -18,10 +18,12 @@ import {
   type AuthUser,
   type CaseDetailDto,
   type CaseDto,
+  type CaseEmailDto,
   type CaseNoteDto,
   type CaseResponseDto,
   type CaseRisk,
   type CaseStatus,
+  type CaseThreadSummaryDto,
   type ClassificationParams,
   type ClassifyCaseInput,
   type ClientDto,
@@ -54,9 +56,11 @@ import { sha256Hex } from '../mail-ingest/mail-parser.js';
 import { suggestClassification } from './case-classifier.js';
 import type {
   AssignableUserRecord,
+  CaseEmailRecord,
   CaseRecord,
   CaseRepository,
   CaseResponseRecord,
+  CaseThreadStatsRecord,
   ResponseAttachmentRef,
   ResponseTemplateRecord,
 } from './case.types.js';
@@ -97,6 +101,60 @@ export interface CaseServiceDeps {
   files: AttachmentStorage;
 }
 
+function maxDate(dates: Array<Date | null | undefined>): Date | null {
+  let max: Date | null = null;
+  for (const date of dates) {
+    if (date && (max === null || date.getTime() > max.getTime())) max = date;
+  }
+  return max;
+}
+
+/** Resumen del hilo a partir de las estadísticas agregadas del repositorio. */
+function toThreadSummary(stats: CaseThreadStatsRecord | undefined): CaseThreadSummaryDto {
+  const emailCount = stats?.inboundCount ?? 0;
+  const sentResponseCount = stats?.sentResponseCount ?? 0;
+  const lastInbound = stats?.lastInboundAt ?? null;
+  const lastSent = stats?.lastSentResponseAt ?? null;
+  let lastMessageAt: Date | null = null;
+  let lastMessageDirection: 'INBOUND' | 'OUTBOUND' | null = null;
+  if (lastInbound && (!lastSent || lastInbound.getTime() >= lastSent.getTime())) {
+    lastMessageAt = lastInbound;
+    lastMessageDirection = 'INBOUND';
+  } else if (lastSent) {
+    lastMessageAt = lastSent;
+    lastMessageDirection = 'OUTBOUND';
+  }
+  return {
+    emailCount,
+    sentResponseCount,
+    messageCount: emailCount + sentResponseCount,
+    lastMessageAt: lastMessageAt?.toISOString() ?? null,
+    lastMessageDirection,
+    newEmailCount: stats?.newEmailCount ?? 0,
+  };
+}
+
+function toEmailDto(email: CaseEmailRecord, isNew = false): CaseEmailDto {
+  return {
+    id: email.id,
+    direction: email.direction,
+    fromEmail: email.fromEmail,
+    fromName: email.fromName,
+    to: email.to,
+    cc: email.cc,
+    subject: email.subject,
+    bodyText: email.bodyText,
+    hasHtml: email.hasHtml,
+    messageId: email.messageId,
+    inReplyTo: email.inReplyTo,
+    sentAt: email.sentAt?.toISOString() ?? null,
+    receivedAt: email.receivedAt?.toISOString() ?? null,
+    attachmentCount: email.attachmentCount,
+    attachments: email.attachments,
+    ...(isNew ? { isNew: true } : {}),
+  };
+}
+
 function toResponseDto(response: CaseResponseRecord): CaseResponseDto {
   return {
     id: response.id,
@@ -115,10 +173,16 @@ function toResponseDto(response: CaseResponseRecord): CaseResponseDto {
   };
 }
 
-function toCaseDto(record: CaseRecord, risk: CaseRisk | null = null, isUnread?: boolean): CaseDto {
+function toCaseDto(
+  record: CaseRecord,
+  risk: CaseRisk | null = null,
+  isUnread?: boolean,
+  thread?: CaseThreadSummaryDto,
+): CaseDto {
   return {
     id: record.id,
     ...(isUnread === undefined ? {} : { isUnread }),
+    ...(thread ? { thread } : {}),
     radicado: record.radicado,
     clientId: record.clientId,
     clientName: record.clientName,
@@ -193,16 +257,6 @@ export class CaseService {
     });
   }
 
-  private async withRisks(records: CaseRecord[]): Promise<CaseDto[]> {
-    const years = records.flatMap((record) => [
-      record.receivedAt.getUTCFullYear(),
-      (record.internalGoalAt ?? record.receivedAt).getUTCFullYear(),
-      (record.deadlineAt ?? record.receivedAt).getUTCFullYear(),
-    ]);
-    const holidays = await this.holidaysForYears(years);
-    return records.map((record) => toCaseDto(record, this.riskFor(record, holidays)));
-  }
-
   /** Plazos y radicado provisional para un caso (radicación o clasificación). */
   private async computeTerms(
     client: ClientDto,
@@ -253,18 +307,19 @@ export class CaseService {
       ...(query.to ? { to: query.to } : {}),
       ...(query.unassigned ? { unassigned: true } : {}),
       ...(query.unread && viewerUserId ? { unreadOnly: true, unreadByUserId: viewerUserId } : {}),
+      ...(query.newEmails && viewerUserId
+        ? { newEmailsOnly: true, newEmailsByUserId: viewerUserId }
+        : {}),
     });
 
-    if (!viewerUserId) {
-      return { items: await this.withRisks(result.items), total: result.total };
-    }
+    const caseIds = result.items.map((item) => item.id);
+    const [readIdsList, statsList] = await Promise.all([
+      viewerUserId ? this.cases.listReadCaseIds(viewerUserId, caseIds) : Promise.resolve([]),
+      this.cases.threadStats(caseIds, viewerUserId),
+    ]);
+    const readIds = new Set(readIdsList);
+    const statsByCase = new Map(statsList.map((stats) => [stats.caseId, stats]));
 
-    const readIds = new Set(
-      await this.cases.listReadCaseIds(
-        viewerUserId,
-        result.items.map((item) => item.id),
-      ),
-    );
     const holidays = await this.holidaysForYears(
       result.items.flatMap((record) => [
         record.receivedAt.getUTCFullYear(),
@@ -274,7 +329,12 @@ export class CaseService {
     );
     return {
       items: result.items.map((record) =>
-        toCaseDto(record, this.riskFor(record, holidays), !readIds.has(record.id)),
+        toCaseDto(
+          record,
+          this.riskFor(record, holidays),
+          viewerUserId ? !readIds.has(record.id) : undefined,
+          toThreadSummary(statsByCase.get(record.id)),
+        ),
       ),
       total: result.total,
     };
@@ -287,7 +347,15 @@ export class CaseService {
     }
 
     // Abrir el detalle marca el caso como leído para este usuario (ADR-032).
+    // El `read_at` previo se captura antes para marcar los correos nuevos del
+    // hilo que llegaron desde la última visita (ADR-038).
+    let previousReadAt: Date | null = null;
     if (viewerUserId) {
+      try {
+        previousReadAt = await this.cases.getCaseReadAt(viewerUserId, record.id);
+      } catch {
+        previousReadAt = null;
+      }
       try {
         await this.cases.markCaseRead(viewerUserId, record.id, this.clock.now());
       } catch {
@@ -312,8 +380,8 @@ export class CaseService {
       .filter((email) => email.direction === 'INBOUND')
       .sort(
         (a, b) =>
-          (a.receivedAt ?? a.sentAt ?? new Date(0)).getTime() -
-          (b.receivedAt ?? b.sentAt ?? new Date(0)).getTime(),
+          (a.receivedAt ?? a.sentAt ?? a.createdAt ?? new Date(0)).getTime() -
+          (b.receivedAt ?? b.sentAt ?? b.createdAt ?? new Date(0)).getTime(),
       )[0];
     const classificationParams = await this.getClassificationParams();
     const classificationSuggestion = suggestClassification(
@@ -328,8 +396,34 @@ export class CaseService {
       classificationParams,
     );
 
+    const inboundEmails = emails.filter((email) => email.direction === 'INBOUND');
+    const sentResponses = responses.filter((response) => response.status === 'SENT');
+    const isEmailNew = (email: CaseEmailRecord): boolean => {
+      if (!previousReadAt || email.direction !== 'INBOUND') return false;
+      const effectiveAt = email.receivedAt ?? email.sentAt ?? email.createdAt;
+      return effectiveAt ? effectiveAt.getTime() > previousReadAt.getTime() : false;
+    };
+    const emailDtos = emails.map((email) => toEmailDto(email, isEmailNew(email)));
+    const thread = toThreadSummary({
+      caseId: record.id,
+      inboundCount: inboundEmails.length,
+      sentResponseCount: sentResponses.length,
+      lastInboundAt: maxDate(
+        inboundEmails.map((email) => email.receivedAt ?? email.sentAt ?? email.createdAt ?? null),
+      ),
+      lastSentResponseAt: maxDate(
+        sentResponses.map((response) => response.sentAt ?? response.createdAt),
+      ),
+      newEmailCount: emailDtos.filter((email) => email.isNew).length,
+    });
+
     return {
-      ...toCaseDto(record, this.riskFor(record, holidays), viewerUserId ? false : undefined),
+      ...toCaseDto(
+        record,
+        this.riskFor(record, holidays),
+        viewerUserId ? false : undefined,
+        thread,
+      ),
       classificationSuggestion,
       mailFields: record.mailFields
         ? { ...record.mailFields, missingFields: missingMailFieldKeys(record.mailFields) }
@@ -361,23 +455,7 @@ export class CaseService {
         unassignedAt: assignment.unassignedAt?.toISOString() ?? null,
       })),
       responses: responses.map(toResponseDto),
-      emails: emails.map((email) => ({
-        id: email.id,
-        direction: email.direction,
-        fromEmail: email.fromEmail,
-        fromName: email.fromName,
-        to: email.to,
-        cc: email.cc,
-        subject: email.subject,
-        bodyText: email.bodyText,
-        hasHtml: email.hasHtml,
-        messageId: email.messageId,
-        inReplyTo: email.inReplyTo,
-        sentAt: email.sentAt?.toISOString() ?? null,
-        receivedAt: email.receivedAt?.toISOString() ?? null,
-        attachmentCount: email.attachmentCount,
-        attachments: email.attachments,
-      })),
+      emails: emailDtos,
     };
   }
 

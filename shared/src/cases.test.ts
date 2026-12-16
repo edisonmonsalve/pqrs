@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { canTransition, computeCaseRisk, isClosedStatus, isOpenStatus } from './cases.js';
+import {
+  canTransition,
+  computeCaseRisk,
+  isClosedStatus,
+  isOpenStatus,
+  listCasesQuerySchema,
+} from './cases.js';
 
 describe('case state machine', () => {
   it('allows the normal flow', () => {
@@ -59,5 +65,23 @@ describe('computeCaseRisk (provisional)', () => {
       'GOAL_BREACHED',
     );
     expect(computeCaseRisk({ ...base, now: new Date('2026-01-27T15:00:00.000Z') })).toBe('OVERDUE');
+  });
+});
+
+describe('listCasesQuerySchema', () => {
+  it('parses the new-emails flag and the activity sort (ADR-038)', () => {
+    const parsed = listCasesQuerySchema.parse({
+      newEmails: 'true',
+      unread: 'false',
+      sort: 'activity',
+    });
+    expect(parsed.newEmails).toBe(true);
+    expect(parsed.unread).toBe(false);
+    expect(parsed.sort).toBe('activity');
+    expect(parsed.page).toBe(1);
+  });
+
+  it('rejects unknown sort values', () => {
+    expect(() => listCasesQuerySchema.parse({ sort: 'messages' })).toThrow();
   });
 });

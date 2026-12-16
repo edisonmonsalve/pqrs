@@ -58,6 +58,7 @@ import type {
   CreatePqrTypeData,
   ListCasesParams,
   ListCasesResult,
+  CaseThreadStatsRecord,
   MarkResponseFailedData,
   MarkResponseSentData,
   PqrTypeDto,
@@ -137,6 +138,27 @@ function escapeLike(value: string): string {
   return `%${value.replace(/[\\%_]/g, '\\$&')}%`;
 }
 
+function asDate(value: Date | string | null | undefined): Date | null {
+  if (!value) return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+  // Las columnas DATETIME se guardan en UTC y las expresiones SQL crudas
+  // (p. ej. MAX(...)) llegan como texto sin zona: interpretarlas como UTC
+  // evita que `new Date()` aplique la zona horaria local del servidor.
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/.test(value)
+    ? `${value.replace(' ', 'T')}Z`
+    : value;
+  const date = new Date(normalized);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** Fecha efectiva de un correo entrante (coincide con el COALESCE de SQL). */
+const INBOUND_EFFECTIVE_AT = sql`coalesce(${emailMessages.receivedAt}, ${emailMessages.sentAt}, ${emailMessages.createdAt})`;
+
+/** Fecha efectiva de una respuesta enviada (coincide con el COALESCE de SQL). */
+const SENT_RESPONSE_AT = sql`coalesce(${caseResponses.sentAt}, ${caseResponses.createdAt})`;
+
 export class DrizzleCaseRepository implements CaseRepository {
   constructor(private readonly db: Database) {}
 
@@ -184,6 +206,13 @@ export class DrizzleCaseRepository implements CaseRepository {
         sql`not exists (select 1 from ${caseReads} where ${caseReads.caseId} = ${cases.id} and ${caseReads.userId} = ${params.unreadByUserId})`,
       );
     }
+    if (params.newEmailsOnly && params.newEmailsByUserId) {
+      // Correos entrantes posteriores a la última lectura del usuario en casos
+      // que ya había abierto (los nunca abiertos usan el filtro «No leídos»).
+      filters.push(
+        sql`exists (select 1 from ${emailMessages} inner join ${caseReads} on ${caseReads.caseId} = ${emailMessages.caseId} and ${caseReads.userId} = ${params.newEmailsByUserId} where ${emailMessages.caseId} = ${cases.id} and ${emailMessages.direction} = 'INBOUND' and ${INBOUND_EFFECTIVE_AT} > ${caseReads.readAt})`,
+      );
+    }
     if (params.risk === 'OVERDUE') {
       filters.push(inArray(cases.status, [...OPEN_STATUSES]), lt(cases.deadlineAt, sql`now()`));
     } else if (params.risk === 'GOAL_BREACHED') {
@@ -216,12 +245,18 @@ export class DrizzleCaseRepository implements CaseRepository {
     const where = filters.length > 0 ? and(...filters) : undefined;
     const offset = (params.page - 1) * params.pageSize;
 
+    // Última actividad: el mayor entre recepción del caso, último correo
+    // entrante y última respuesta enviada (ADR-038).
+    const lastActivity = sql`greatest(${cases.receivedAt}, coalesce((select max(${INBOUND_EFFECTIVE_AT}) from ${emailMessages} where ${emailMessages.caseId} = ${cases.id} and ${emailMessages.direction} = 'INBOUND'), ${cases.receivedAt}), coalesce((select max(${SENT_RESPONSE_AT}) from ${caseResponses} where ${caseResponses.caseId} = ${cases.id} and ${caseResponses.status} = 'SENT'), ${cases.receivedAt}))`;
+
     const orderBy =
       params.sort === 'deadline'
         ? [sql`${cases.deadlineAt} is null`, asc(cases.deadlineAt), desc(cases.receivedAt)]
         : params.sort === 'oldest'
           ? [asc(cases.receivedAt), desc(cases.id)]
-          : [desc(cases.receivedAt), desc(cases.id)];
+          : params.sort === 'activity'
+            ? [desc(lastActivity), desc(cases.receivedAt), desc(cases.id)]
+            : [desc(cases.receivedAt), desc(cases.id)];
 
     const rows = await this.baseQuery()
       .where(where)
@@ -305,11 +340,95 @@ export class DrizzleCaseRepository implements CaseRepository {
     return rows.map((row) => row.caseId);
   }
 
+  async getCaseReadAt(userId: string, caseId: string): Promise<Date | null> {
+    const rows = await this.db
+      .select({ readAt: caseReads.readAt })
+      .from(caseReads)
+      .where(and(eq(caseReads.userId, userId), eq(caseReads.caseId, caseId)))
+      .limit(1);
+    return rows[0]?.readAt ?? null;
+  }
+
   async markCaseRead(userId: string, caseId: string, at: Date): Promise<void> {
     await this.db
       .insert(caseReads)
       .values({ caseId, userId, readAt: at })
       .onDuplicateKeyUpdate({ set: { readAt: at } });
+  }
+
+  async threadStats(caseIds: string[], viewerUserId?: string): Promise<CaseThreadStatsRecord[]> {
+    if (caseIds.length === 0) return [];
+
+    const inboundRows = await this.db
+      .select({
+        caseId: emailMessages.caseId,
+        value: count(),
+        lastAt: sql<Date | string | null>`max(${INBOUND_EFFECTIVE_AT})`,
+      })
+      .from(emailMessages)
+      .where(and(inArray(emailMessages.caseId, caseIds), eq(emailMessages.direction, 'INBOUND')))
+      .groupBy(emailMessages.caseId);
+
+    const sentRows = await this.db
+      .select({
+        caseId: caseResponses.caseId,
+        value: count(),
+        lastAt: sql<Date | string | null>`max(${SENT_RESPONSE_AT})`,
+      })
+      .from(caseResponses)
+      .where(and(inArray(caseResponses.caseId, caseIds), eq(caseResponses.status, 'SENT')))
+      .groupBy(caseResponses.caseId);
+
+    const newRows = viewerUserId
+      ? await this.db
+          .select({ caseId: emailMessages.caseId, value: count() })
+          .from(emailMessages)
+          .innerJoin(
+            caseReads,
+            and(eq(caseReads.caseId, emailMessages.caseId), eq(caseReads.userId, viewerUserId)),
+          )
+          .where(
+            and(
+              inArray(emailMessages.caseId, caseIds),
+              eq(emailMessages.direction, 'INBOUND'),
+              sql`${INBOUND_EFFECTIVE_AT} > ${caseReads.readAt}`,
+            ),
+          )
+          .groupBy(emailMessages.caseId)
+      : [];
+
+    const byCase = new Map<string, CaseThreadStatsRecord>();
+    const ensure = (caseId: string): CaseThreadStatsRecord => {
+      let stats = byCase.get(caseId);
+      if (!stats) {
+        stats = {
+          caseId,
+          inboundCount: 0,
+          sentResponseCount: 0,
+          lastInboundAt: null,
+          lastSentResponseAt: null,
+          newEmailCount: 0,
+        };
+        byCase.set(caseId, stats);
+      }
+      return stats;
+    };
+
+    for (const row of inboundRows) {
+      const stats = ensure(row.caseId);
+      stats.inboundCount = Number(row.value ?? 0);
+      stats.lastInboundAt = asDate(row.lastAt);
+    }
+    for (const row of sentRows) {
+      const stats = ensure(row.caseId);
+      stats.sentResponseCount = Number(row.value ?? 0);
+      stats.lastSentResponseAt = asDate(row.lastAt);
+    }
+    for (const row of newRows) {
+      ensure(row.caseId).newEmailCount = Number(row.value ?? 0);
+    }
+
+    return [...byCase.values()];
   }
 
   async findByRadicado(radicado: string): Promise<{ id: string } | null> {
@@ -564,6 +683,7 @@ export class DrizzleCaseRepository implements CaseRepository {
         inReplyTo: emailMessages.inReplyTo,
         sentAt: emailMessages.sentAt,
         receivedAt: emailMessages.receivedAt,
+        createdAt: emailMessages.createdAt,
       })
       .from(emailMessages)
       .where(eq(emailMessages.caseId, caseId))
@@ -616,6 +736,7 @@ export class DrizzleCaseRepository implements CaseRepository {
         inReplyTo: row.inReplyTo,
         sentAt: row.sentAt,
         receivedAt: row.receivedAt,
+        createdAt: row.createdAt,
         attachmentCount: caseAttachments.length,
         attachments: caseAttachments,
       };

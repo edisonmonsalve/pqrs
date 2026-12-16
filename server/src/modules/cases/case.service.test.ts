@@ -69,6 +69,7 @@ class FakeCases implements CaseRepository {
   readonly users = new Map<string, AssignableUserRecord>();
   readonly notes: CaseNoteRecord[] = [];
   readonly responses: CaseResponseRecord[] = [];
+  readonly responseCaseIds = new Map<string, string>();
   readonly assignments: CaseAssignmentRecord[] = [];
   readonly events: CaseEventRecord[] = [];
   readonly templates = new Map<string, ResponseTemplateRecord>();
@@ -135,6 +136,9 @@ class FakeCases implements CaseRepository {
     if (params.unreadOnly && params.unreadByUserId) {
       items = items.filter((c) => !this.reads.has(`${params.unreadByUserId}|${c.id}`));
     }
+    if (params.newEmailsOnly && params.newEmailsByUserId) {
+      items = items.filter((c) => this.countNewEmails(c.id, params.newEmailsByUserId ?? '') > 0);
+    }
     if (params.sort === 'deadline') {
       items.sort((a, b) =>
         a.deadlineAt === null && b.deadlineAt === null
@@ -147,6 +151,8 @@ class FakeCases implements CaseRepository {
       );
     } else if (params.sort === 'oldest') {
       items.sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime());
+    } else if (params.sort === 'activity') {
+      items.sort((a, b) => this.lastActivityAt(b).getTime() - this.lastActivityAt(a).getTime());
     } else {
       items.sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
     }
@@ -263,11 +269,13 @@ class FakeCases implements CaseRepository {
       createdAt: data.at,
     };
     this.responses.push(record);
+    this.responseCaseIds.set(record.id, data.caseId);
   }
 
   async markResponseSent(data: MarkResponseSentData): Promise<void> {
     const record = this.responses.find((response) => response.id === data.responseId);
     if (!record) throw new Error('Respuesta inexistente en la prueba');
+    this.responseCaseIds.set(record.id, data.caseId);
     record.status = 'SENT';
     record.sentAt = data.at;
     record.providerMessageId = data.providerMessageId;
@@ -288,12 +296,14 @@ class FakeCases implements CaseRepository {
     return { lastMessageId: this.lastMessageId, threadRootMessageId: this.lastMessageId };
   }
 
-  async listResponses(): Promise<CaseResponseRecord[]> {
-    return this.responses;
+  async listResponses(caseId: string): Promise<CaseResponseRecord[]> {
+    return this.responses.filter((response) => this.responseCaseIds.get(response.id) === caseId);
   }
 
-  async listEmails(): Promise<CaseEmailRecord[]> {
-    return [];
+  readonly emailsByCase = new Map<string, CaseEmailRecord[]>();
+
+  async listEmails(caseId: string): Promise<CaseEmailRecord[]> {
+    return this.emailsByCase.get(caseId) ?? [];
   }
 
   readonly storedFiles = new Map<
@@ -330,8 +340,10 @@ class FakeCases implements CaseRepository {
     return storageKey === undefined ? null : { storageKey };
   }
 
-  async countSentResponses(): Promise<number> {
-    return this.responses.filter((response) => response.status === 'SENT').length;
+  async countSentResponses(caseId: string): Promise<number> {
+    return this.responses.filter(
+      (response) => response.status === 'SENT' && this.responseCaseIds.get(response.id) === caseId,
+    ).length;
   }
 
   async classify(data: ClassifyCaseData): Promise<CaseRecord> {
@@ -350,14 +362,79 @@ class FakeCases implements CaseRepository {
     return record;
   }
 
-  readonly reads = new Set<string>();
+  readonly reads = new Map<string, Date>();
 
   async listReadCaseIds(userId: string, caseIds: string[]): Promise<string[]> {
     return caseIds.filter((caseId) => this.reads.has(`${userId}|${caseId}`));
   }
 
-  async markCaseRead(userId: string, caseId: string): Promise<void> {
-    this.reads.add(`${userId}|${caseId}`);
+  async getCaseReadAt(userId: string, caseId: string): Promise<Date | null> {
+    return this.reads.get(`${userId}|${caseId}`) ?? null;
+  }
+
+  async markCaseRead(userId: string, caseId: string, at: Date): Promise<void> {
+    this.reads.set(`${userId}|${caseId}`, at);
+  }
+
+  private inboundEffectiveAt(email: CaseEmailRecord): Date {
+    return email.receivedAt ?? email.sentAt ?? email.createdAt;
+  }
+
+  private countNewEmails(caseId: string, userId: string): number {
+    const readAt = this.reads.get(`${userId}|${caseId}`);
+    if (!readAt) return 0;
+    return (this.emailsByCase.get(caseId) ?? []).filter(
+      (email) =>
+        email.direction === 'INBOUND' &&
+        this.inboundEffectiveAt(email).getTime() > readAt.getTime(),
+    ).length;
+  }
+
+  private lastSentResponseAt(caseId: string): Date | null {
+    let max: Date | null = null;
+    for (const response of this.responses) {
+      if (this.responseCaseIds.get(response.id) !== caseId || response.status !== 'SENT') continue;
+      const at = response.sentAt ?? response.createdAt;
+      if (!max || at.getTime() > max.getTime()) max = at;
+    }
+    return max;
+  }
+
+  private lastActivityAt(record: CaseRecord): Date {
+    let max = record.receivedAt;
+    for (const email of this.emailsByCase.get(record.id) ?? []) {
+      if (email.direction !== 'INBOUND') continue;
+      const at = this.inboundEffectiveAt(email);
+      if (at.getTime() > max.getTime()) max = at;
+    }
+    const sentAt = this.lastSentResponseAt(record.id);
+    if (sentAt && sentAt.getTime() > max.getTime()) max = sentAt;
+    return max;
+  }
+
+  async threadStats(caseIds: string[], viewerUserId?: string) {
+    return caseIds.map((caseId) => {
+      const inbound = (this.emailsByCase.get(caseId) ?? []).filter(
+        (email) => email.direction === 'INBOUND',
+      );
+      const sent = this.responses.filter(
+        (response) =>
+          response.status === 'SENT' && this.responseCaseIds.get(response.id) === caseId,
+      );
+      let lastInboundAt: Date | null = null;
+      for (const email of inbound) {
+        const at = this.inboundEffectiveAt(email);
+        if (!lastInboundAt || at.getTime() > lastInboundAt.getTime()) lastInboundAt = at;
+      }
+      return {
+        caseId,
+        inboundCount: inbound.length,
+        sentResponseCount: sent.length,
+        lastInboundAt,
+        lastSentResponseAt: this.lastSentResponseAt(caseId),
+        newEmailCount: viewerUserId ? this.countNewEmails(caseId, viewerUserId) : 0,
+      };
+    });
   }
 
   async findByRadicado(radicado: string): Promise<{ id: string } | null> {
@@ -570,14 +647,14 @@ class FakeFiles {
   }
 }
 
-function makeService(mailer: FakeMailer = new FakeMailer()) {
+function makeService(mailer: FakeMailer = new FakeMailer(), clock: Clock = fixedClock) {
   const repository = new FakeCases();
   const audit = new FakeAudit();
   const files = new FakeFiles();
   const service = new CaseService({
     cases: repository,
     audit,
-    clock: fixedClock,
+    clock,
     mailer,
     files,
   });
@@ -1251,6 +1328,177 @@ describe('CaseService', () => {
     // Otro usuario sigue viéndolo como no leído.
     const otherViewer = await service.list({ page: 1, pageSize: 20 }, ASSIGNEE_ID);
     expect(otherViewer.items[0]?.isUnread).toBe(true);
+  });
+
+  it('summarizes the thread and flags reply emails newer than the last read (ADR-038)', async () => {
+    const now = new Date('2026-01-04T12:00:00.000Z');
+    const clock: Clock = { now: () => now };
+    const { service, repository } = makeService(new FakeMailer(), clock);
+    const created = await createSampleCase(service);
+
+    const inboundEmail = (
+      id: string,
+      receivedAt: string,
+      subject = 'Re: Solicitud de información sobre mi factura',
+    ): CaseEmailRecord => ({
+      id,
+      direction: 'INBOUND',
+      fromEmail: 'ciudadano@example.com',
+      fromName: 'María Pérez',
+      to: ['pqr@discol.test'],
+      cc: [],
+      subject,
+      bodyText: 'Contenido del correo',
+      hasHtml: false,
+      messageId: `<${id}@example.com>`,
+      inReplyTo: null,
+      sentAt: new Date(receivedAt),
+      receivedAt: new Date(receivedAt),
+      createdAt: new Date(receivedAt),
+      attachmentCount: 0,
+      attachments: [],
+    });
+
+    repository.emailsByCase.set(created.id, [
+      inboundEmail('email-1', '2026-01-02T14:00:00.000Z', 'Solicitud inicial'),
+      inboundEmail('email-2', '2026-01-03T09:00:00.000Z'),
+      inboundEmail('email-3', '2026-01-03T11:00:00.000Z'),
+    ]);
+
+    await service.createResponse(
+      created.id,
+      {
+        subject: 'Re: Solicitud de información sobre mi factura',
+        bodyText: 'Respuesta de la plataforma',
+        recipients: ['ciudadano@example.com'],
+      },
+      coordinator,
+      {},
+    );
+    const draft = repository.responses[0];
+    if (!draft) throw new Error('Borrador de prueba no creado');
+    await repository.markResponseSent({
+      responseId: draft.id,
+      caseId: created.id,
+      actorUserId: ACTOR_ID,
+      actorRole: 'COORDINADOR',
+      providerMessageId: '<respuesta-1@discol.test>',
+      at: new Date('2026-01-03T10:00:00.000Z'),
+      context: {},
+    });
+
+    // Lectura previa del coordinador: anterior a los correos 2 y 3.
+    await repository.markCaseRead(ACTOR_ID, created.id, new Date('2026-01-02T16:00:00.000Z'));
+
+    const listed = await service.list({ page: 1, pageSize: 20 }, ACTOR_ID);
+    const listedCase = listed.items.find((item) => item.id === created.id);
+    expect(listedCase?.isUnread).toBe(false);
+    expect(listedCase?.thread).toEqual({
+      emailCount: 3,
+      sentResponseCount: 1,
+      messageCount: 4,
+      lastMessageAt: '2026-01-03T11:00:00.000Z',
+      lastMessageDirection: 'INBOUND',
+      newEmailCount: 2,
+    });
+
+    // Filtro «correo nuevo»: solo aplica a quien ya había abierto el caso.
+    const withNew = await service.list({ page: 1, pageSize: 20, newEmails: true }, ACTOR_ID);
+    expect(withNew.items.map((item) => item.id)).toContain(created.id);
+    const otherWithNew = await service.list(
+      { page: 1, pageSize: 20, newEmails: true },
+      ASSIGNEE_ID,
+    );
+    expect(otherWithNew.items.map((item) => item.id)).not.toContain(created.id);
+    const otherCase = await service.list({ page: 1, pageSize: 20 }, ASSIGNEE_ID);
+    expect(otherCase.items.find((item) => item.id === created.id)?.thread?.newEmailCount).toBe(0);
+
+    // El detalle marca como nuevos los correos posteriores a la lectura previa.
+    const detail = await service.detail(created.id, ACTOR_ID);
+    expect(detail.emails.find((email) => email.id === 'email-1')?.isNew).toBeUndefined();
+    expect(detail.emails.find((email) => email.id === 'email-2')?.isNew).toBe(true);
+    expect(detail.emails.find((email) => email.id === 'email-3')?.isNew).toBe(true);
+    expect(detail.thread).toMatchObject({ messageCount: 4, newEmailCount: 2 });
+
+    // Tras abrir el detalle (lectura = ahora), los correos dejan de ser nuevos.
+    const afterRead = await service.list({ page: 1, pageSize: 20, newEmails: true }, ACTOR_ID);
+    expect(afterRead.items.map((item) => item.id)).not.toContain(created.id);
+    const afterListed = await service.list({ page: 1, pageSize: 20 }, ACTOR_ID);
+    expect(afterListed.items.find((item) => item.id === created.id)?.thread?.newEmailCount).toBe(0);
+    const detailAgain = await service.detail(created.id, ACTOR_ID);
+    expect(detailAgain.emails.some((email) => email.isNew)).toBe(false);
+    expect(detailAgain.thread?.newEmailCount).toBe(0);
+  });
+
+  it('orders cases by last thread activity and returns an empty thread for cases without mail', async () => {
+    const now = new Date('2026-01-04T12:00:00.000Z');
+    const clock: Clock = { now: () => now };
+    const { service, repository } = makeService(new FakeMailer(), clock);
+
+    const older = await service.create(
+      {
+        clientId: CLIENT_ID,
+        pqrTypeId: TYPE_ID,
+        subject: 'Caso con respuesta reciente en el hilo',
+        senderEmail: 'ciudadano@example.com',
+        receivedAt: '2026-01-02T10:00:00.000Z',
+      },
+      coordinator,
+      { requestId: 'req-older' },
+    );
+    const newer = await service.create(
+      {
+        clientId: CLIENT_ID,
+        pqrTypeId: TYPE_ID,
+        subject: 'Caso reciente sin correos en el hilo',
+        senderEmail: 'ciudadano@example.com',
+        receivedAt: '2026-01-03T10:00:00.000Z',
+      },
+      coordinator,
+      { requestId: 'req-newer' },
+    );
+
+    repository.emailsByCase.set(older.id, [
+      {
+        id: 'email-reply',
+        direction: 'INBOUND',
+        fromEmail: 'ciudadano@example.com',
+        fromName: 'María Pérez',
+        to: ['pqr@discol.test'],
+        cc: [],
+        subject: 'Re: Caso con respuesta reciente en el hilo',
+        bodyText: 'Respuesta del ciudadano',
+        hasHtml: false,
+        messageId: '<reply@example.com>',
+        inReplyTo: '<root@example.com>',
+        sentAt: new Date('2026-01-04T09:00:00.000Z'),
+        receivedAt: new Date('2026-01-04T09:00:00.000Z'),
+        createdAt: new Date('2026-01-04T09:00:00.000Z'),
+        attachmentCount: 0,
+        attachments: [],
+      },
+    ]);
+
+    const byRecent = await service.list({ page: 1, pageSize: 20 }, ACTOR_ID);
+    expect(byRecent.items[0]?.id).toBe(newer.id);
+
+    const byActivity = await service.list({ page: 1, pageSize: 20, sort: 'activity' }, ACTOR_ID);
+    expect(byActivity.items[0]?.id).toBe(older.id);
+    expect(byActivity.items[0]?.thread).toMatchObject({
+      emailCount: 1,
+      sentResponseCount: 0,
+      messageCount: 1,
+      lastMessageDirection: 'INBOUND',
+      lastMessageAt: '2026-01-04T09:00:00.000Z',
+    });
+    expect(byActivity.items[1]?.thread).toMatchObject({
+      emailCount: 0,
+      sentResponseCount: 0,
+      messageCount: 0,
+      lastMessageAt: null,
+      lastMessageDirection: null,
+      newEmailCount: 0,
+    });
   });
 
   it('exposes a classification suggestion in the case detail', async () => {

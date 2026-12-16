@@ -127,8 +127,13 @@ export const listCasesQuerySchema = z
     classificationStatus: z.enum(['PENDING', 'CLASSIFIED']).optional(),
     risk: z.enum(CASE_RISKS).optional(),
     origin: z.enum(['EMAIL', 'MANUAL', 'MIGRATED']).optional(),
-    sort: z.enum(['deadline', 'recent', 'oldest']).optional(),
+    sort: z.enum(['deadline', 'recent', 'oldest', 'activity']).optional(),
     unread: z
+      .union([z.literal('true'), z.literal('false')])
+      .transform((value) => value === 'true')
+      .optional(),
+    // Casos con correos entrantes más recientes que la última lectura del usuario.
+    newEmails: z
       .union([z.literal('true'), z.literal('false')])
       .transform((value) => value === 'true')
       .optional(),
@@ -241,6 +246,24 @@ export const classifyCaseSchema = z.object({
 
 export type ClassifyCaseInput = z.infer<typeof classifyCaseSchema>;
 
+/**
+ * Resumen del hilo de correo de un caso (ADR-038). `newEmailCount` solo se
+ * calcula para el usuario en sesión: correos entrantes con fecha efectiva
+ * posterior a su última lectura (`case_reads.read_at`); sin lectura previa es
+ * 0 porque la novedad la comunica `isUnread` («Nuevo»).
+ */
+export interface CaseThreadSummaryDto {
+  /** Correos entrantes recibidos en el hilo. */
+  emailCount: number;
+  /** Respuestas enviadas por la plataforma (SMTP) en el hilo. */
+  sentResponseCount: number;
+  /** Total de mensajes del hilo (entrantes + respuestas enviadas). */
+  messageCount: number;
+  lastMessageAt: string | null;
+  lastMessageDirection: 'INBOUND' | 'OUTBOUND' | null;
+  newEmailCount: number;
+}
+
 export interface CaseDto {
   id: string;
   radicado: string | null;
@@ -265,6 +288,8 @@ export interface CaseDto {
   risk: CaseRisk | null;
   /** No leído por el usuario en sesión (solo cuando hay contexto de usuario). */
   isUnread?: boolean;
+  /** Actividad del hilo de correo (bandeja y detalle). */
+  thread?: CaseThreadSummaryDto;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -358,6 +383,11 @@ export interface CaseEmailDto {
   receivedAt: string | null;
   attachmentCount: number;
   attachments: CaseAttachmentDto[];
+  /**
+   * Correo entrante posterior a la lectura previa del usuario en sesión
+   * (ADR-038). Solo se marca cuando existía una lectura anterior del caso.
+   */
+  isNew?: boolean;
 }
 
 export interface CaseEmailHtmlDto {

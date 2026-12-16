@@ -100,6 +100,7 @@ export interface CaseEmailRecord {
   inReplyTo: string | null;
   sentAt: Date | null;
   receivedAt: Date | null;
+  createdAt: Date;
   attachmentCount: number;
   attachments: CaseAttachmentRecord[];
 }
@@ -137,12 +138,25 @@ export interface ListCasesParams {
   classificationStatus?: 'PENDING' | 'CLASSIFIED';
   risk?: CaseRisk;
   origin?: 'EMAIL' | 'MANUAL' | 'MIGRATED';
-  sort?: 'deadline' | 'recent' | 'oldest';
+  sort?: 'deadline' | 'recent' | 'oldest' | 'activity';
   from?: string;
   to?: string;
   unassigned?: boolean;
   unreadOnly?: boolean;
   unreadByUserId?: string;
+  /** Solo casos con correos entrantes posteriores a la lectura del usuario. */
+  newEmailsOnly?: boolean;
+  newEmailsByUserId?: string;
+}
+
+/** Estadísticas agregadas del hilo para un caso (ADR-038). */
+export interface CaseThreadStatsRecord {
+  caseId: string;
+  inboundCount: number;
+  sentResponseCount: number;
+  lastInboundAt: Date | null;
+  lastSentResponseAt: Date | null;
+  newEmailCount: number;
 }
 
 export interface CaseResponseRecord {
@@ -371,6 +385,8 @@ export interface CaseRepository {
   ): Promise<ResponseTemplateRecord[]>;
   findByRadicado(radicado: string): Promise<{ id: string } | null>;
   listReadCaseIds(userId: string, caseIds: string[]): Promise<string[]>;
+  getCaseReadAt(userId: string, caseId: string): Promise<Date | null>;
   markCaseRead(userId: string, caseId: string, at: Date): Promise<void>;
+  threadStats(caseIds: string[], viewerUserId?: string): Promise<CaseThreadStatsRecord[]>;
   createMigratedCase(data: CreateMigratedCaseData): Promise<CaseRecord>;
 }
