@@ -1,5 +1,7 @@
 # Plataforma PQR — Discol SAS
 
+![Plataforma PQR - Discol SAS](docs/screenshots/login.png)
+
 Base de la plataforma para radicar, clasificar, asignar y responder PQR de Acuacar y Surtigas, con plazos en días hábiles, trazabilidad y control por roles.
 
 El proyecto se construye a partir de la ERS y de los diseños visuales de `docs/`. La revisión de requisitos, hallazgos y decisiones pendientes está en [`docs/revision-ers-y-disenos.md`](docs/revision-ers-y-disenos.md).
