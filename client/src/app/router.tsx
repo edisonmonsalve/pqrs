@@ -31,10 +31,15 @@ const UsersPage = lazy(async () => ({
   default: (await import('../pages/UsersPage')).UsersPage,
 }));
 
+const RouteErrorPage = lazy(async () => ({
+  default: (await import('../pages/RouteErrorPage')).RouteErrorPage,
+}));
+
 export const router = createBrowserRouter([
   {
     path: '/login',
     element: <LoginPage />,
+    errorElement: <RouteErrorPage />,
   },
   {
     path: '/',
@@ -43,6 +48,7 @@ export const router = createBrowserRouter([
         <AppLayout />
       </ProtectedRoute>
     ),
+    errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <Navigate to="/casos" replace /> },
       { path: 'casos', element: <CasesPage /> },
@@ -98,5 +104,6 @@ export const router = createBrowserRouter([
   {
     path: '*',
     element: <NotFoundPage />,
+    errorElement: <RouteErrorPage />,
   },
 ]);
